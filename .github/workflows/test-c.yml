@@ -15,34 +15,35 @@ jobs:
     name: Compile Headers Standalone with ${{ matrix.compiler }} and ${{ matrix.stdlib }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
-    # The floor rows: Clang otherwise takes the newest GCC's libstdc++ on the runner, not GCC 15's.
+    # The image's only system GCC is 15, so Clang 22 takes its libstdc++ unless told to use libc++.
+    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { compiler: g++-16, stdlib: libstdc++ 16, packages: g++-16 }
-          - { compiler: g++-15, stdlib: libstdc++ 15, packages: g++-15 }
-          - { compiler: clang++-21, stdlib: libstdc++ 15, packages: clang-21 g++-15, flags: --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 }
-          - { compiler: clang++-21, stdlib: libc++ 21, packages: clang-21 libc++-21-dev libc++abi-21-dev, flags: -stdlib=libc++ }
+          - { compiler: g++-16.2, stdlib: libstdc++ 16 }
+          - { compiler: g++-15, stdlib: libstdc++ 15 }
+          - { compiler: clang++-22, stdlib: libstdc++ 15 }
+          - { compiler: clang++-22, stdlib: libc++ 22, flags: -stdlib=libc++ }
+    env:
+      CXX: ${{ matrix.compiler }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      - name: Install Compiler
-        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Compile Each Header Alone
         run: |
           failed=""
           for header in include/smashtable/*.hpp; do
             relative="${header#include/}"
             printf '#include <%s>\nint main() { return 0; }\n' "$relative" \
-              | ${{ matrix.compiler }} ${{ matrix.flags }} -std=c++23 -fsyntax-only -Wall -Wextra -Iinclude -x c++ - 2> /dev/null \
+              | "$CXX" ${{ matrix.flags }} -std=c++23 -fsyntax-only -Wall -Wextra -Iinclude -x c++ - 2> /dev/null \
               && echo "ok   $relative" \
               || { echo "::error file=$header::$relative does not compile standalone"; failed="$failed $relative"; }
           done
           for relative in $failed; do
             echo "::group::$relative"
             printf '#include <%s>\nint main() { return 0; }\n' "$relative" \
-              | ${{ matrix.compiler }} ${{ matrix.flags }} -std=c++23 -fsyntax-only -Iinclude -x c++ - || true
+              | "$CXX" ${{ matrix.flags }} -std=c++23 -fsyntax-only -Iinclude -x c++ - || true
             echo "::endgroup::"
           done
           test -z "$failed"
@@ -52,11 +53,13 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    env:
+      CC: gcc-16.2
+      CXX: g++-16.2
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      - name: Install Toolchain
-        run: sudo apt-get update && sudo apt-get install -y g++-16
 
       # Heavy template instantiation is bounded by memory, not cores. One job per core on a small
       # runner gets a compiler killed by the OOM killer, which reports nothing itself.
@@ -71,7 +74,7 @@ jobs:
           echo "BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake --preset release -D CMAKE_C_COMPILER=gcc-16 -D CMAKE_CXX_COMPILER=g++-16
+        run: cmake --preset release
       - name: Build
         run: cmake --build --preset release --parallel ${{ env.BUILD_JOBS }}
       - name: Test
@@ -84,15 +87,10 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      - name: Install Toolchain
-        run: |
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/llvm.gpg
-          echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main" \
-            | sudo tee /etc/apt/sources.list.d/llvm.list > /dev/null
-          sudo apt-get update && sudo apt-get install -y clang-23
 
       # Heavy template instantiation is bounded by memory, not cores. One job per core on a small
       # runner gets a compiler killed by the OOM killer, which reports nothing itself.
@@ -107,7 +105,7 @@ jobs:
           echo "BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake --preset release -D CMAKE_C_COMPILER=clang-23 -D CMAKE_CXX_COMPILER=clang++-23
+        run: cmake --preset release
       - name: Build
         run: cmake --build --preset release --parallel ${{ env.BUILD_JOBS }}
       - name: Test
@@ -120,11 +118,13 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    env:
+      CC: gcc-16.2
+      CXX: g++-16.2
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      - name: Install Toolchain
-        run: sudo apt-get update && sudo apt-get install -y g++-16
 
       # Heavy template instantiation is bounded by memory, not cores. One job per core on a small
       # runner gets a compiler killed by the OOM killer, which reports nothing itself.
@@ -139,7 +139,7 @@ jobs:
           echo "BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake --preset asan -D CMAKE_C_COMPILER=gcc-16 -D CMAKE_CXX_COMPILER=g++-16
+        run: cmake --preset asan
       - name: Build
         run: cmake --build --preset asan --parallel ${{ env.BUILD_JOBS }}
       - name: Test
@@ -153,11 +153,16 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    # TSan turns ASLR off for itself, which the container's default seccomp profile refuses.
+    container:
+      image: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+      options: --security-opt seccomp=unconfined
+    env:
+      CC: gcc-15
+      CXX: g++-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      - name: Install Toolchain
-        run: sudo apt-get update && sudo apt-get install -y g++-15
 
       # Heavy template instantiation is bounded by memory, not cores. One job per core on a small
       # runner gets a compiler killed by the OOM killer, which reports nothing itself.
@@ -172,7 +177,7 @@ jobs:
           echo "BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
 
       - name: Configure
-        run: cmake --preset tsan -D CMAKE_C_COMPILER=gcc-15 -D CMAKE_CXX_COMPILER=g++-15
+        run: cmake --preset tsan
       - name: Build
         run: cmake --build --preset tsan --parallel ${{ env.BUILD_JOBS }}
       - name: Test
@@ -188,24 +193,15 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    container: ghcr.io/ashvardanian/fatwheels:gpu@sha256:adc894895112a6ee6e7d8164bd9180335211e39b05a6bd8d9147ef07c4b3870d
-    env:
-      CC: clang-22
-      CXX: clang++-22
+    container: ghcr.io/ashvardanian/fatwheels:gpu@sha256:ff4feb361f90aeb7cd19a2718e4788bb2cbbf73764e10d2072b1fd784aa350dd
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      # The family codes like `100f` need CMake 3.31, and below 4.3 the project passes `nvcc` its own `-std=c++23`.
-      - name: Install CMake 3.31
-        run: |
-          apt-get update && apt-get install -y python3-pip
-          pip install --break-system-packages "cmake>=3.31,<4.3"
-          echo /usr/local/bin >> "$GITHUB_PATH"
       - name: Log Toolchain
         run: nvcc --version
 
       - name: Configure
-        run: cmake --preset cuda -D CMAKE_C_COMPILER="$CC" -D CMAKE_CXX_COMPILER="$CXX" -D CMAKE_CUDA_HOST_COMPILER="$CXX"
+        run: cmake --preset cuda
       # Two jobs, not one per core: nvcc runs a host and a device pass over the same template-heavy
       # headers, and the pair is bounded by memory rather than by cores.
       - name: Build
@@ -214,27 +210,24 @@ jobs:
         # Only the CUDA suite: the nine CPU tests here are the same ones the GCC 15 row just ran.
         run: ctest --preset cuda
 
-  # Each machine profile builds the tests and the CUDA test for one CPU and one GPU code; the Arm ones build natively
-  # on Arm runners, where the image also exists. Clang 22 compiles the host units, as GCC 13 predates Olympus.
+  # Each machine profile builds the tests and the CUDA test for one CPU and one GPU code; Grace and Vera build natively
+  # on Arm runners.
   build_machine_profile:
     name: Build Machine Profile ${{ matrix.preset }}
     needs: test_headers
     runs-on: ${{ contains(fromJSON('["grace_hopper", "vera_rubin"]'), matrix.preset) && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 30
-    container: ghcr.io/ashvardanian/fatwheels:gpu@sha256:adc894895112a6ee6e7d8164bd9180335211e39b05a6bd8d9147ef07c4b3870d
+    container: ghcr.io/ashvardanian/fatwheels:gpu@sha256:ff4feb361f90aeb7cd19a2718e4788bb2cbbf73764e10d2072b1fd784aa350dd
     strategy:
       fail-fast: false
       matrix:
         preset: [xeon4_hopper, xeon6_blackwell, venice_mi450, grace_hopper, vera_rubin]
-    env:
-      CC: clang-22
-      CXX: clang++-22
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
       - name: Build
         run: |
-          cmake --preset ${{ matrix.preset }} -D CMAKE_C_COMPILER="$CC" -D CMAKE_CXX_COMPILER="$CXX" -D CMAKE_CUDA_HOST_COMPILER="$CXX"
+          cmake --preset ${{ matrix.preset }}
           cmake --build --preset ${{ matrix.preset }} --parallel 2
 
   test_32bit:
@@ -242,14 +235,15 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    # The i386 ABI buys a pointer and a `std::size_t` half the assumed width, and a 64-bit integer
+    # aligned to 4 rather than 8, which is what `atomic_ref` needs and cannot get here.
+    env:
+      CC: i686-linux-gnu-gcc-15
+      CXX: i686-linux-gnu-g++-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      # `-m32` targets the i386 ABI, which the runner executes natively - no container and no
-      # emulator. What it buys: a pointer and a `std::size_t` half the assumed width, and a 64-bit
-      # integer aligned to 4 rather than 8, which is what `atomic_ref` needs and cannot get here.
-      - name: Install Toolchain
-        run: sudo apt-get update && sudo apt-get install -y g++-multilib
       - name: Configure
         run: cmake --preset linux_i386
       - name: Build
@@ -336,7 +330,7 @@ jobs:
   verify_models:
     name: Check Promela Models and GenMC Clients
     runs-on: ubuntu-26.04
-    container: ghcr.io/ashvardanian/fatwheels:verify@sha256:c29899edae67fe85f0fa80ec3dfaa577a24e297cd4796c0fcdddda60a9010415
+    container: ghcr.io/ashvardanian/fatwheels:verify@sha256:0b01113c29c05c399ab4366a0e7f656002597959ee8c30f6ebcd51da39a96326
     timeout-minutes: 30
     steps:
       - name: Checkout Repository

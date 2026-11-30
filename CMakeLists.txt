@@ -45,7 +45,7 @@
 #     when no device is, so a GPU-less machine still configures and tests green.
 #   * smashtable_python - the CPython extension over the translation units under `python/`, which
 #     `scikit-build-core` builds and packages from `pyproject.toml`.
-cmake_minimum_required(VERSION 3.28)
+cmake_minimum_required(VERSION 4.3)
 
 # Embedded debug information avoids depending on a running MSVC PDB server during probes.
 if (NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
