@@ -21,6 +21,12 @@
  *  @verify pass sc,rc11 committers=3
  *  @verify pass sc committers=4
  *  @verify pass sc committers=4 resumed=3: stamps four to seven, so the word laps
+ *  @verify pass sc committers=4 resumed=3 recheck_mask=3: a re-check of the low two bits alone,
+ *      as a futex reads the low half of the 64-bit watermark, still sees every raise, which moves
+ *      it by less than four
+ *  @verify stuck sc committers=4 resumed=3 recheck_mask=1: a re-check of one bit alone reads the
+ *      watermark raised from three to five as unmoved, so stamp six sleeps though the window has
+ *      room for it
  *  @verify pass sc committers=4 word_bits=2: two laps of a two-bit word
  *  @verify pass sc,rc11 committers=3 read_before_flip=true: a watermark older than the word only
  *      starts the run lower, and every bit it then counts is a stamp that landed

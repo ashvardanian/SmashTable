@@ -15,6 +15,11 @@
  *  - @c rc11, the default: the views above.
  *  - @c far: the views, plus a relaxed no-return add is posted rather than performed.
  *  - Orders are the four the indexes use; nothing here is sequentially consistent.
+ *
+ *  C++ only asks that a write become visible "within a reasonable amount of time", which a search
+ *  for cycles must assume, or a waiter re-reading one stale write forever is a cycle that never
+ *  was. Under @c staleness_bound, which the runner sets only for that search, a load picks the
+ *  newest write once its thread has read older ones of that location that many times running.
  */
 
 #if !defined(thread_count) || !defined(location_count) || !defined(history_depth)
@@ -35,6 +40,9 @@
 #if memory < sc || memory > far
 #error "memory is sc, rc11 or far"
 #endif
+#ifndef staleness_bound
+#define staleness_bound 0
+#endif
 
 /** The four orders the indexes use, as bits: the low one acquires, the high one releases. */
 #define order_relaxed 0
@@ -43,6 +51,9 @@
 #define order_acq_rel 3
 #define acquires(order) ((order) & 1)
 #define releases(order) ((order) & 2)
+
+/** Scratch: whether the write just made releases, for a @c wake in the same step to read. */
+hidden byte wrote_released;
 
 /*  Under @c sc every location is one word and every access one atomic step, so each inline below is
  *  the interface the views further down implement, with the orders dropped. */
@@ -54,23 +65,23 @@ int words[location_count];
 inline load(t, l, order, out) { atomic { out = words[l] } }
 
 /** Writes @p value to location @p l. */
-inline store(t, l, order, value) { atomic { words[l] = value } }
+inline store(t, l, order, value) { atomic { words[l] = value; wrote_released = (releases(order) != 0) } }
 
 /** Reads location @p l into @p observed and writes @p updated in the same step. */
 inline read_modify_write(t, l, order, observed, updated) {
-    atomic { observed = words[l]; words[l] = updated }
+    atomic { observed = words[l]; words[l] = updated; wrote_released = (releases(order) != 0) }
 }
 
 /** Reads location @p l into @p observed and writes @p updated only under @p condition. */
 inline read_modify_write_if(t, l, order, condition, observed, updated) {
-    atomic { observed = words[l]; if :: condition -> words[l] = updated :: else fi }
+    atomic { observed = words[l]; if :: condition -> words[l] = updated; wrote_released = (releases(order) != 0) :: else fi }
 }
 
 /** Swaps @p desired in where @p l holds @p expected, else reads it into @p expected. */
 inline compare_exchange(t, l, order, expected, desired, succeeded) {
     atomic {
         if
-        :: words[l] == expected -> words[l] = desired; succeeded = true
+        :: words[l] == expected -> words[l] = desired; succeeded = true; wrote_released = (releases(order) != 0)
         :: else -> expected = words[l]; succeeded = false
         fi
     }
@@ -118,6 +129,9 @@ hidden byte view_location; // scratch for the view loops: every access is one at
 hidden byte picked;        // scratch: the write a load picked
 hidden int summed;         // scratch: the value a no-return add read
 hidden byte history_full;  // scratch: a write past `history_depth`, which the runner reports as broken
+#if staleness_bound
+byte stale_reads[thread_count * location_count]; // older writes each thread read in a row, per location
+#endif
 
 #define write_index(l, i) ((l) * history_depth + (i))
 #define view_index(l, i, m) (((l) * history_depth + (i)) * location_count + (m))
@@ -213,7 +227,8 @@ inline append(t, l, order, value) {
     newest[l] = newest[l] + 1;
     history_value[write_index(l, newest[l])] = value;
     current[thread_index(t, l)] = newest[l];
-    stamp(t, l, newest[l], order)
+    stamp(t, l, newest[l], order);
+    wrote_released = (releases(order) != 0)
 }
 
 #if memory == far
@@ -278,10 +293,22 @@ inline load(t, l, order, out) {
     atomic {
         land_if_same_word(t, l);
         picked = current[thread_index(t, l)];
+#if staleness_bound
+        if
+        :: stale_reads[thread_index(t, l)] >= staleness_bound -> picked = newest[l]
+        :: else
+        fi;
+#endif
         do
         :: picked < newest[l] -> picked = picked + 1
         :: break
         od;
+#if staleness_bound
+        if
+        :: picked < newest[l] -> stale_reads[thread_index(t, l)] = stale_reads[thread_index(t, l)] + 1
+        :: else -> stale_reads[thread_index(t, l)] = 0
+        fi;
+#endif
         out = history_value[write_index(l, picked)];
         current[thread_index(t, l)] = picked;
         merge(t, l, picked, order)
