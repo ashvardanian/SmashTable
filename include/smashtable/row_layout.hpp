@@ -14,8 +14,9 @@
 #include <cstddef> // `std::size_t`, `offsetof`
 #include <cstdint> // `std::uint32_t`, `std::uint64_t`
 
-#include <bit>  // `std::popcount`
-#include <span> // `std::span`
+#include <bit>     // `std::popcount`
+#include <compare> // `std::strong_ordering`
+#include <span>    // `std::span`
 
 #include "smashtable/shared.hpp"
 
@@ -47,7 +48,7 @@ struct key128_t {
             bytes[8 + index] = static_cast<std::byte>(low >> (56 - 8 * index));
     }
 
-    friend constexpr auto operator<=>(key128_t const &, key128_t const &) noexcept = default;
+    friend constexpr std::strong_ordering operator<=>(key128_t const &, key128_t const &) noexcept = default;
     friend constexpr bool operator==(key128_t const &, key128_t const &) noexcept = default;
 };
 

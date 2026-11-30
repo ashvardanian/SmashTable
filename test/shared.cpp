@@ -20,6 +20,7 @@
 #include <span>        // `std::span`
 #include <string_view> // `std::string_view`
 #include <thread>      // `std::thread`
+#include <type_traits> // `std::is_invocable_v`, `std::is_invocable_r_v`
 #include <utility>     // `std::pair`
 #include <vector>      // `std::vector`
 
@@ -280,6 +281,13 @@ static void test_allocator_refuses_overflowing_counts() {
  *  to ForkUnion's waiter, which no sanitizer sees into. */
 using forkunion_mutex_t = spin_shared_mutex<fu::preferred_yield_t, fu::preferred_atomic_ref>;
 using smashtable::spin_shared_mutex_t;
+
+/*  The transparent comparators accept only comparisons yielding a `bool`, so an invalid pair
+ *  fails at overload resolution, not inside the call. */
+static_assert(std::is_invocable_r_v<bool, less_t, std::uint32_t, std::uint64_t>);
+static_assert(std::is_invocable_r_v<bool, equal_to_t, key128_t, key128_t>);
+static_assert(!std::is_invocable_v<less_t, std::uint32_t, std::string_view>);
+static_assert(!std::is_invocable_v<equal_to_t, key128_t, std::string_view>);
 
 static_assert(an_extended_atomic_ref<fu::preferred_atomic_ref<std::uint64_t>, std::uint64_t>,
               "a reference short of the concept would pass as a ForkUnion case over the fallback loops");

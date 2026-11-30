@@ -635,7 +635,10 @@ constexpr allocation_result<typename allocator_type_::value_type *> allocate_at_
 struct less_t {
     using is_transparent = void;
     template <typename left_type_, typename right_type_>
-    static constexpr auto operator()(left_type_ const &left, right_type_ const &right) noexcept {
+        requires requires(left_type_ const &left, right_type_ const &right) {
+            { left < right } -> std::convertible_to<bool>;
+        }
+    static constexpr bool operator()(left_type_ const &left, right_type_ const &right) noexcept {
         return left < right;
     }
 };
@@ -643,7 +646,10 @@ struct less_t {
 struct equal_to_t {
     using is_transparent = void;
     template <typename left_type_, typename right_type_>
-    static constexpr auto operator()(left_type_ const &left, right_type_ const &right) noexcept {
+        requires requires(left_type_ const &left, right_type_ const &right) {
+            { left == right } -> std::convertible_to<bool>;
+        }
+    static constexpr bool operator()(left_type_ const &left, right_type_ const &right) noexcept {
         return left == right;
     }
 };
