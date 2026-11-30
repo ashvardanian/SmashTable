@@ -30,10 +30,15 @@ if (SMASHTABLE_CUDA_ARCH AND CMAKE_CUDA_COMPILER)
     endif ()
 
     enable_language(CUDA)
-    if (CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13)
-        message(FATAL_ERROR "SmashTable needs CUDA 13 or newer, found ${CMAKE_CUDA_COMPILER_VERSION}")
+    if (CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13.5)
+        message(FATAL_ERROR "SmashTable needs CUDA 13.5 or newer, found ${CMAKE_CUDA_COMPILER_VERSION}")
     endif ()
-    set(CMAKE_CUDA_STANDARD 20)
+    # CMake maps C++23 for `nvcc` from 4.3 on, while the minimum CMake is 3.28, so older ones get the flag here.
+    set(CMAKE_CUDA_STANDARD 23)
+    if (NOT CMAKE_CUDA23_STANDARD_COMPILE_OPTION)
+        set(CMAKE_CUDA23_STANDARD_COMPILE_OPTION "-std=c++23")
+        set(CMAKE_CUDA23_EXTENSION_COMPILE_OPTION "-std=c++23")
+    endif ()
     set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
     add_executable(smashtable_test_concurrent_cuda test/atomic_cuda.cu)

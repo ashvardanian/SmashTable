@@ -8,7 +8,8 @@
 SmashTable makes __one update span several containers__.
 Either every change lands or none does: a group stages into every container or into none, and a commit spanning two or more of them asks each for permission before the first one writes.
 Readers see one instant only when every store shares one commit order; otherwise the participants become visible in turn.
-It's implemented in __C++ 20__ as header-only templates, and exposed to __Python 3__ through the raw CPython API.
+It's implemented in __C++ 23__ as header-only templates, and exposed to __Python 3__ through the raw CPython API.
+The headers need a C++23 compiler: GCC 15, Clang 21 with libstdc++ 15 or libc++ 21, Xcode 26 or VS 2026; CUDA code needs nvcc 13.5.
 
 Three `std::map`s cannot do this, and neither can three `dict`s.
 It needs no threads to be useful — the same guarantee that keeps two indexes consistent under contention is what keeps them consistent when an exception unwinds a loop halfway through.

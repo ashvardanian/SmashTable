@@ -1,4 +1,4 @@
-# SmashTable is a header-only C++20 library, so CMake is here to build the tests, the example and the
+# SmashTable is a header-only C++23 library, so CMake is here to build the tests, the example and the
 # Python extension, to export a `find_package` target, and to arm the repository's Git hooks. Use like:
 #
 #   cmake -B build_release -D CMAKE_BUILD_TYPE=Release -D SMASHTABLE_BUILD_TEST=ON
@@ -20,7 +20,7 @@
 # Targets:
 #
 #   * smashtable::header - the INTERFACE library consumers link, carrying the include path and
-#     `cxx_std_20`. Spelled the same through `add_subdirectory` and `find_package(smashtable)`.
+#     `cxx_std_23`. Spelled the same through `add_subdirectory` and `find_package(smashtable)`.
 #   * smashtable_warnings - INTERFACE flags for our own tests and example, never for consumers.
 #   * smashtable_example - compile-time tour instantiating the shared API over every container family.
 #   * smashtable_test_std_set, _avl_tree, _wb_tree, _partitioned - one binary per ordered container
@@ -61,7 +61,7 @@ project(
 
 # Only steer global state when we own the build; a consumer's standard and output paths are theirs.
 if (PROJECT_IS_TOP_LEVEL)
-    set(CMAKE_CXX_STANDARD 20)
+    set(CMAKE_CXX_STANDARD 23)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
     set(CMAKE_CXX_EXTENSIONS OFF)
     # No target uses C++20 modules, and a Clang installed without `clang-scan-deps` would fail every C++ unit.
@@ -106,7 +106,7 @@ target_include_directories(
                                 $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 
-target_compile_features(smashtable_header INTERFACE cxx_std_20)
+target_compile_features(smashtable_header INTERFACE cxx_std_23)
 
 include(cmake/smashtable_flags.cmake)
 

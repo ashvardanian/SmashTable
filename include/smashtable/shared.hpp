@@ -41,6 +41,11 @@
  */
 #pragma once
 
+/*  GCC 11-13 report `202100L` at `-std=c++23`; MSVC documents no exact `_MSVC_LANG` past C++20. */
+#if !(__cplusplus >= 202302L || (defined(_MSVC_LANG) && _MSVC_LANG > 202002L))
+#error "SmashTable requires C++23 or later"
+#endif
+
 #include <cerrno>  // `ENOMEM`, `EINVAL`, and the rest of the errno space
 #include <climits> // `CHAR_BIT`
 #include <cassert> // `assert`

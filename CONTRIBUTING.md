@@ -31,7 +31,7 @@ cmake --workflow --preset debug
 
 for header in include/smashtable/*.hpp; do
     printf '#include <%s>\nint main() { return 0; }\n' "${header#include/}" \
-        | c++ -std=c++20 -fsyntax-only -Wall -Wextra -Iinclude -x c++ - || echo "FAILED $header"
+        | c++ -std=c++23 -fsyntax-only -Wall -Wextra -Iinclude -x c++ - || echo "FAILED $header"
 done
 ```
 

@@ -12,34 +12,37 @@ jobs:
   # happens to order its includes differently. Two standard libraries, since libstdc++ and libc++
   # disagree about what each header transitively pulls in.
   test_headers:
-    name: Compile Headers Standalone with ${{ matrix.package == 'clang-18' && 'the Clang 18 Floor' || matrix.compiler }}
+    name: Compile Headers Standalone with ${{ matrix.compiler }} and ${{ matrix.stdlib }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    # The floor rows: Clang otherwise takes the newest GCC's libstdc++ on the runner, not GCC 15's.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { compiler: g++-16, package: g++-16 }
-          - { compiler: clang++-18, package: clang-18 }
+          - { compiler: g++-16, stdlib: libstdc++ 16, packages: g++-16 }
+          - { compiler: g++-15, stdlib: libstdc++ 15, packages: g++-15 }
+          - { compiler: clang++-21, stdlib: libstdc++ 15, packages: clang-21 g++-15, flags: --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 }
+          - { compiler: clang++-21, stdlib: libc++ 21, packages: clang-21 libc++-21-dev libc++abi-21-dev, flags: -stdlib=libc++ }
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
       - name: Install Compiler
-        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.package }}
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Compile Each Header Alone
         run: |
           failed=""
           for header in include/smashtable/*.hpp; do
             relative="${header#include/}"
             printf '#include <%s>\nint main() { return 0; }\n' "$relative" \
-              | ${{ matrix.compiler }} -std=c++20 -fsyntax-only -Wall -Wextra -Iinclude -x c++ - 2> /dev/null \
+              | ${{ matrix.compiler }} ${{ matrix.flags }} -std=c++23 -fsyntax-only -Wall -Wextra -Iinclude -x c++ - 2> /dev/null \
               && echo "ok   $relative" \
               || { echo "::error file=$header::$relative does not compile standalone"; failed="$failed $relative"; }
           done
           for relative in $failed; do
             echo "::group::$relative"
             printf '#include <%s>\nint main() { return 0; }\n' "$relative" \
-              | ${{ matrix.compiler }} -std=c++20 -fsyntax-only -Iinclude -x c++ - || true
+              | ${{ matrix.compiler }} ${{ matrix.flags }} -std=c++23 -fsyntax-only -Iinclude -x c++ - || true
             echo "::endgroup::"
           done
           test -z "$failed"
@@ -185,22 +188,19 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    container: nvidia/cuda:13.4.3-devel-ubuntu26.04
+    container: ghcr.io/ashvardanian/fatwheels:gpu@sha256:adc894895112a6ee6e7d8164bd9180335211e39b05a6bd8d9147ef07c4b3870d
     env:
       CC: clang-22
       CXX: clang++-22
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      # The family codes like `100f` need CMake 3.31, and Ubuntu 24.04 ships 3.28.
-      - name: Install Toolchain
+      # The family codes like `100f` need CMake 3.31, and below 4.3 the project passes `nvcc` its own `-std=c++23`.
+      - name: Install CMake 3.31
         run: |
-          apt-get update && apt-get install -y ninja-build g++ python3-pip curl gnupg
-          pip install --break-system-packages "cmake>=3.31"
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg
-          echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/resolute/ llvm-toolchain-resolute-22 main" \
-            > /etc/apt/sources.list.d/llvm.list
-          apt-get update && apt-get install -y clang-22
+          apt-get update && apt-get install -y python3-pip
+          pip install --break-system-packages "cmake>=3.31,<4.3"
+          echo /usr/local/bin >> "$GITHUB_PATH"
       - name: Log Toolchain
         run: nvcc --version
 
@@ -215,13 +215,13 @@ jobs:
         run: ctest --preset cuda
 
   # Each machine profile builds the tests and the CUDA test for one CPU and one GPU code; the Arm ones build natively
-  # on Arm runners, where the CUDA image also exists. Clang 22 compiles the host units, as GCC 13 predates Olympus.
+  # on Arm runners, where the image also exists. Clang 22 compiles the host units, as GCC 13 predates Olympus.
   build_machine_profile:
     name: Build Machine Profile ${{ matrix.preset }}
     needs: test_headers
     runs-on: ${{ contains(fromJSON('["grace_hopper", "vera_rubin"]'), matrix.preset) && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 30
-    container: nvidia/cuda:13.4.3-devel-ubuntu26.04
+    container: ghcr.io/ashvardanian/fatwheels:gpu@sha256:adc894895112a6ee6e7d8164bd9180335211e39b05a6bd8d9147ef07c4b3870d
     strategy:
       fail-fast: false
       matrix:
@@ -230,14 +230,6 @@ jobs:
       CC: clang-22
       CXX: clang++-22
     steps:
-      - name: Install Toolchain
-        run: |
-          apt-get update && apt-get install -y ninja-build g++ git python3-pip curl gnupg
-          pip install --break-system-packages "cmake>=3.31"
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg
-          echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/resolute/ llvm-toolchain-resolute-22 main" \
-            > /etc/apt/sources.list.d/llvm.list
-          apt-get update && apt-get install -y clang-22
       - name: Checkout Repository
         uses: actions/checkout@v7
       - name: Build

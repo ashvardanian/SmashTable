@@ -1,4 +1,4 @@
-//! SmashTable's C++20 headers, carried for crates that compile against them through CMake.
+//! SmashTable's C++23 headers, carried for crates that compile against them through CMake.
 //!
 //! File: rust/lib.rs
 //! Author: Ash Vardanian

@@ -7,7 +7,7 @@ repository-code: https://github.com/ashvardanian/SmashTable
 url: https://github.com/ashvardanian/SmashTable
 doi: 10.5281/zenodo.22030408
 abstract: >-
-  SmashTable is a header-only C++ 20 library of associative containers, from vectors, AVL,
+  SmashTable is a header-only C++ 23 library of associative containers, from vectors, AVL,
   weight-balanced and hash trees to immutable B-trees, S+ trees and Elias-Fano sets, whose
   transactional stores let one update span several containers so that every change lands or none
   does. A group stages into every container before the first one writes, each store declares its
