@@ -114,14 +114,11 @@ jobs:
         run: ./build_release/smashtable_example
 
   test_ubuntu_asan:
-    name: Test ASan on Ubuntu with GCC 16
+    name: Test ASan on Ubuntu with Clang 23
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
-    env:
-      CC: gcc-16.2
-      CXX: g++-16.2
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -157,6 +154,7 @@ jobs:
     container:
       image: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
       options: --security-opt seccomp=unconfined
+    # GCC 15: Clang's static TSan runtime defines the aligned `operator delete` that `test/shared.cpp` replaces.
     env:
       CC: gcc-15
       CXX: g++-15
@@ -238,6 +236,7 @@ jobs:
     container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
     # The i386 ABI buys a pointer and a `std::size_t` half the assumed width, and a 64-bit integer
     # aligned to 4 rather than 8, which is what `atomic_ref` needs and cannot get here.
+    # GCC 15: Clang lowers i686's 8-byte atomics to libatomic calls, which nothing links.
     env:
       CC: i686-linux-gnu-gcc-15
       CXX: i686-linux-gnu-g++-15

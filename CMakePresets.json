@@ -46,7 +46,7 @@
     {
       "name": "asan",
       "inherits": "base",
-      "description": "Address and behaviour sanitizers, which CI runs under GCC.",
+      "description": "Address and behaviour sanitizers.",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "SMASHTABLE_BUILD_SANITIZERS": "address" }
     },
     {
