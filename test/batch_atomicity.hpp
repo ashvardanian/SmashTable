@@ -173,7 +173,8 @@ void check_batch_refuses_copies_whole(std::size_t seeded = 2, std::size_t batch_
     auto const make_member = [](trivial_id_t identifier) noexcept {
         auto [member, status] = member_t::make(identifier);
         expect_equal(status, success_k);
-        return std::move(member);
+        // Clang never moves a structured binding implicitly; GCC 16 flags `return std::move`.
+        return member_t {std::move(member)};
     };
     std::vector<member_t> offered;
     for (std::size_t index = 0; index != batch_size; ++index)

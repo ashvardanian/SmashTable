@@ -737,7 +737,8 @@ auto trivial_id_to_key(trivial_id_t value) {
     if constexpr (a_type_with_make_method<member_type_, trivial_id_t>) {
         auto [key, status] = member_type_::make(value);
         expect_equal(status, success_k, "the fixture key must be constructible from an identifier");
-        return std::move(key);
+        // Clang never moves a structured binding implicitly; GCC 16 flags `return std::move`.
+        return member_type_ {std::move(key)};
     }
     else if constexpr (a_mapping<member_type_>) return trivial_id_to_key<typename member_type_::key_type>(value);
     else return member_type_ {value};
@@ -749,7 +750,8 @@ auto trivial_id_to_member(trivial_id_t value) {
     if constexpr (a_type_with_make_method<member_type_, trivial_id_t>) {
         auto [member, status] = member_type_::make(value);
         expect_equal(status, success_k, "the fixture member must be constructible from an identifier");
-        return std::move(member);
+        // Clang never moves a structured binding implicitly; GCC 16 flags `return std::move`.
+        return member_type_ {std::move(member)};
     }
     else if constexpr (a_mapping<member_type_>)
         return member_type_ {trivial_id_to_key<member_type_>(value), typename member_type_::mapped_type(value)};
@@ -1264,7 +1266,8 @@ void check_heterogeneous_heavy_string_view_find() {
     auto make_new_key = [&](std::string_view text) {
         auto [key, status] = heavy_key_t::make(text);
         expect_equal(status, success_k);
-        return std::move(key);
+        // Clang never moves a structured binding implicitly; GCC 16 flags `return std::move`.
+        return heavy_key_t {std::move(key)};
     };
     auto make_new_member = [&](std::string_view text) {
         if constexpr (container_t::is_associative::value) return member_t {make_new_key(text), mapped_t {}};

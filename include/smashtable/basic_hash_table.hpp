@@ -446,7 +446,8 @@ class basic_hash_table {
                                     std::move(hasher), std::move(equals), std::move(allocator));
         if (failed(status)) return status;
         if (status_t const filled = table.upsert(begin, end, assume_reserved_t {}); failed(filled)) return filled;
-        return std::move(table);
+        // Clang never moves a structured binding implicitly; GCC 16 flags `return std::move`.
+        return basic_hash_table {std::move(table)};
     }
 
     /** Surrenders the allocation, leaving this table empty. */

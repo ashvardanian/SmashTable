@@ -1218,7 +1218,8 @@ static transactional_trivial_set_t seeded_sharded_set(std::size_t size) {
     if (!expect_equal(status, success_k, "the sharded set must build")) return {};
     for (std::size_t identifier = 0; identifier != size; ++identifier)
         expect_equal(store.upsert(trivial_id_to_member<trivial_key_t>(identifier)), success_k);
-    return std::move(store);
+    // Clang never moves a structured binding implicitly; GCC 16 flags `return std::move`.
+    return transactional_trivial_set_t {std::move(store)};
 }
 
 /**
