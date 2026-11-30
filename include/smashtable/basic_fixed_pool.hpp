@@ -209,6 +209,7 @@ class basic_fixed_pool {
     }
 };
 
-static_assert(sizeof(basic_fixed_pool<std::uint64_t>) == 16, "a pointer and two 32-bit counts");
+static_assert(sizeof(basic_fixed_pool<std::uint64_t>) == sizeof(void *) + 2 * sizeof(std::uint32_t),
+              "a pointer and two 32-bit counts");
 
 } // namespace ashvardanian::smashtable

@@ -4926,8 +4926,11 @@ class basic_commit_order {
     /** Bit @c stamp % parity_bits_k flips once that commit has landed. */
     alignas(word_alignment_k) parity_word_t landed_parity_ {0};
 
-    /** How many words apart two buckets sit, so each contended one owns its line. */
-    static constexpr std::size_t bucket_stride_k = word_alignment_k / sizeof(bucket_snapshots_t);
+    /** How many words apart two buckets sit, so each contended one owns its line; at least one,
+     *  as a packed order on i386 aligns its 64-bit words to 4 bytes. */
+    static constexpr std::size_t bucket_stride_k =
+        max_of(word_alignment_k / sizeof(bucket_snapshots_t), std::size_t {1});
+    static_assert(bucket_stride_k >= 1, "every bucket needs a snapshot word of its own");
 
     /** Snapshots each bucket holds open, under the head value that opened it, one per stride. */
     alignas(word_alignment_k) bucket_snapshots_t snapshots_[buckets_k * bucket_stride_k] {};
