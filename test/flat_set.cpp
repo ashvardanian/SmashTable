@@ -118,7 +118,8 @@ void check_random_operations(split_mix_generator_t &generator) {
     expect_equal(set.insert_if_missing(incoming, incoming + 64), success_k);
     check_against_presence(set, std::span<std::uint8_t const, domain_size_k>(present));
 
-    auto [copied, status] = set.copy();
+    // GCC 15 crashes on a by-value binding here.
+    auto &&[copied, status] = set.copy();
     if (!expect_equal(status, success_k)) return;
     check_against_presence(copied, std::span<std::uint8_t const, domain_size_k>(present));
     set.clear();
