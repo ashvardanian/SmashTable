@@ -304,7 +304,7 @@ static_assert(hash_layout_for<mapping<int, int>, hash<int>>::will_memcpy_keys())
 struct default_hash_t {
 
     template <typename key_type_>
-    std::size_t operator()(key_type_ const &key) const noexcept {
+    static std::size_t operator()(key_type_ const &key) noexcept {
         return hash<key_type_> {}(key);
     }
 };

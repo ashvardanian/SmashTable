@@ -55,9 +55,11 @@ class basic_ring {
     std::uint32_t popped_ {0};
     SMASHTABLE_NO_UNIQUE_ADDRESS_ allocator_t allocator_ {};
 
-    [[nodiscard]] value_t &slot_(std::uint32_t counter) noexcept { return slots_[counter & (capacity_ - 1)]; }
-    [[nodiscard]] value_t const &slot_(std::uint32_t counter) const noexcept {
-        return slots_[counter & (capacity_ - 1)];
+    [[nodiscard]] value_t &slot_(this basic_ring &self, std::uint32_t counter) noexcept {
+        return self.slots_[counter & (self.capacity_ - 1)];
+    }
+    [[nodiscard]] value_t const &slot_(this basic_ring const &self, std::uint32_t counter) noexcept {
+        return self.slots_[counter & (self.capacity_ - 1)];
     }
 
     void release_() noexcept {
@@ -120,41 +122,41 @@ class basic_ring {
     [[nodiscard]] std::size_t free_space() const noexcept { return capacity_ - size(); }
 
     /** The element the next pop removes; the ring must not be empty. */
-    [[nodiscard]] value_t &oldest() noexcept {
-        assert(!empty() && "oldest requires a non-empty ring");
-        return slot_(popped_);
+    [[nodiscard]] value_t &oldest(this basic_ring &self) noexcept {
+        assert(!self.empty() && "oldest requires a non-empty ring");
+        return self.slot_(self.popped_);
     }
-    [[nodiscard]] value_t const &oldest() const noexcept {
-        assert(!empty() && "oldest requires a non-empty ring");
-        return slot_(popped_);
+    [[nodiscard]] value_t const &oldest(this basic_ring const &self) noexcept {
+        assert(!self.empty() && "oldest requires a non-empty ring");
+        return self.slot_(self.popped_);
     }
 
     /** The element the last push added; the ring must not be empty. */
-    [[nodiscard]] value_t &newest() noexcept {
-        assert(!empty() && "newest requires a non-empty ring");
-        return slot_(pushed_ - 1);
+    [[nodiscard]] value_t &newest(this basic_ring &self) noexcept {
+        assert(!self.empty() && "newest requires a non-empty ring");
+        return self.slot_(self.pushed_ - 1);
     }
-    [[nodiscard]] value_t const &newest() const noexcept {
-        assert(!empty() && "newest requires a non-empty ring");
-        return slot_(pushed_ - 1);
+    [[nodiscard]] value_t const &newest(this basic_ring const &self) noexcept {
+        assert(!self.empty() && "newest requires a non-empty ring");
+        return self.slot_(self.pushed_ - 1);
     }
 
     /** The element @p index places after the oldest, without bounds checking. */
-    [[nodiscard]] value_t &operator[](std::size_t index) noexcept {
-        assert(index < size() && "index out of bounds");
-        return slot_(popped_ + static_cast<std::uint32_t>(index));
+    [[nodiscard]] value_t &operator[](this basic_ring &self, std::size_t index) noexcept {
+        assert(index < self.size() && "index out of bounds");
+        return self.slot_(self.popped_ + static_cast<std::uint32_t>(index));
     }
-    [[nodiscard]] value_t const &operator[](std::size_t index) const noexcept {
-        assert(index < size() && "index out of bounds");
-        return slot_(popped_ + static_cast<std::uint32_t>(index));
+    [[nodiscard]] value_t const &operator[](this basic_ring const &self, std::size_t index) noexcept {
+        assert(index < self.size() && "index out of bounds");
+        return self.slot_(self.popped_ + static_cast<std::uint32_t>(index));
     }
 
     /** The element @p index places after the oldest, or null past the newest. */
-    [[nodiscard]] value_t *at(std::size_t index) noexcept {
-        return index < size() ? &slot_(popped_ + static_cast<std::uint32_t>(index)) : nullptr;
+    [[nodiscard]] value_t *at(this basic_ring &self, std::size_t index) noexcept {
+        return index < self.size() ? &self.slot_(self.popped_ + static_cast<std::uint32_t>(index)) : nullptr;
     }
-    [[nodiscard]] value_t const *at(std::size_t index) const noexcept {
-        return index < size() ? &slot_(popped_ + static_cast<std::uint32_t>(index)) : nullptr;
+    [[nodiscard]] value_t const *at(this basic_ring const &self, std::size_t index) noexcept {
+        return index < self.size() ? &self.slot_(self.popped_ + static_cast<std::uint32_t>(index)) : nullptr;
     }
 
     /** Appends @p element to a ring known not to be full. */

@@ -62,7 +62,7 @@
 #include <span>        // `std::span`
 #include <tuple>       // `std::tuple`
 #include <type_traits> // `std::is_nothrow_invocable_v`
-#include <utility>     // `std::move`, `std::index_sequence`
+#include <utility>     // `std::move`, `std::index_sequence`, `std::to_underlying`
 
 #if defined(__CUDACC__)
 #include <cuda/atomic>  // `cuda::atomic_ref`
@@ -635,7 +635,7 @@ constexpr allocation_result<typename allocator_type_::value_type *> allocate_at_
 struct less_t {
     using is_transparent = void;
     template <typename left_type_, typename right_type_>
-    constexpr auto operator()(left_type_ const &left, right_type_ const &right) const noexcept {
+    static constexpr auto operator()(left_type_ const &left, right_type_ const &right) noexcept {
         return left < right;
     }
 };
@@ -643,7 +643,7 @@ struct less_t {
 struct equal_to_t {
     using is_transparent = void;
     template <typename left_type_, typename right_type_>
-    constexpr auto operator()(left_type_ const &left, right_type_ const &right) const noexcept {
+    static constexpr auto operator()(left_type_ const &left, right_type_ const &right) noexcept {
         return left == right;
     }
 };
@@ -658,14 +658,13 @@ struct equal_to_t {
  */
 template <typename key_type_, typename = void>
 struct hash {
-    static_assert(sizeof(key_type_) == 0,
-                  "No hash for this key. Specialize ashvardanian::smashtable::hash<key_type_> for it.");
+    static_assert(false, "No hash for this key. Specialize ashvardanian::smashtable::hash<key_type_> for it.");
 };
 
 /** Integers and enumerations, mixed so that adjacent keys do not land in adjacent buckets. */
 template <typename key_type_>
 struct hash<key_type_, std::enable_if_t<std::is_integral_v<key_type_> || std::is_enum_v<key_type_>>> {
-    constexpr std::size_t operator()(key_type_ key) const noexcept {
+    static constexpr std::size_t operator()(key_type_ key) noexcept {
         // splitmix64's finalizer: a bijection, so distinct keys stay distinct.
         std::uint64_t mixed = static_cast<std::uint64_t>(key) + 0x9E3779B97F4A7C15ull;
         mixed = (mixed ^ (mixed >> 30)) * 0xBF58476D1CE4E5B9ull;
@@ -677,7 +676,7 @@ struct hash<key_type_, std::enable_if_t<std::is_integral_v<key_type_> || std::is
 /** A pointer hashes as the integer it is. */
 template <typename key_type_>
 struct hash<key_type_, std::enable_if_t<std::is_pointer_v<key_type_>>> {
-    std::size_t operator()(key_type_ key) const noexcept {
+    static std::size_t operator()(key_type_ key) noexcept {
         return hash<std::uintptr_t> {}(reinterpret_cast<std::uintptr_t>(key));
     }
 };
@@ -687,7 +686,7 @@ struct hash<key_type_, std::enable_if_t<std::is_pointer_v<key_type_>>> {
 template <typename key_type_>
 struct hash<key_type_, std::void_t<decltype(std::declval<key_type_ const &>().data()),
                                    decltype(std::declval<key_type_ const &>().size())>> {
-    std::size_t operator()(key_type_ const &key) const noexcept {
+    static std::size_t operator()(key_type_ const &key) noexcept {
         // FNV-1a over the bytes: no table, no header, and adequate for bucket selection.
         auto const *bytes = reinterpret_cast<unsigned char const *>(key.data());
         std::size_t const count = key.size() * sizeof(*key.data());
@@ -839,15 +838,15 @@ struct placeholder_t {};
 
 template <typename type_>
 struct no_op {
-    constexpr void operator()(type_ &&) const noexcept {}
-    constexpr void operator()(type_ const &) const noexcept {}
+    static constexpr void operator()(type_ &&) noexcept {}
+    static constexpr void operator()(type_ const &) noexcept {}
 };
 
 template <>
 struct no_op<void> {
     template <typename type_>
-    constexpr void operator()(type_ &&) const noexcept {}
-    constexpr void operator()() const noexcept {}
+    static constexpr void operator()(type_ &&) noexcept {}
+    static constexpr void operator()() noexcept {}
 };
 
 using no_op_t = no_op<void>;
@@ -872,7 +871,7 @@ struct no_entropy_t {
     static constexpr result_type(max)() noexcept { return ~result_type {0}; }
 
     /** Draws nothing, since no concept using this ever runs the body it probes. */
-    constexpr result_type operator()() noexcept { return 0; }
+    static constexpr result_type operator()() noexcept { return 0; }
 };
 
 /** Callback that stores whatever it is handed into a caller-owned destination. */
@@ -4362,7 +4361,7 @@ struct bare_waiting_policy_t {
 
     /** Spends no instruction between attempts, whatever the loop watches. */
     template <typename watched_type_, typename value_type_, typename attempts_type_>
-    constexpr void operator()(watched_type_ const &, value_type_, attempts_type_) const noexcept {}
+    static constexpr void operator()(watched_type_ const &, value_type_, attempts_type_) noexcept {}
 };
 
 /**
@@ -5122,7 +5121,7 @@ class basic_commit_order {
         // Relaxed: `commits_` is a dense counter compared by value, and it publishes nothing that a
         // `drawn_stamp` reader could depend on beyond the acquire that reader does for itself.
         else node.stamp_ = atomic_reference_<generation_t>(commits_).fetch_add(1, memory_order_relaxed_k) + 1;
-        assert(node.stamp_ != static_cast<generation_t>(commit_stamp_t::uncommitted_k) &&
+        assert(node.stamp_ != std::to_underlying(commit_stamp_t::uncommitted_k) &&
                "the drawn stamp would mark every version it commits as never committed");
     }
 

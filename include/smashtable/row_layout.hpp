@@ -57,7 +57,7 @@ static_assert(sizeof(key128_t) == 16 && offsetof(key128_t, low) == 8 && std::is_
 /** A 16-byte key, its high word finalized into the low one and the result finalized again. */
 template <>
 struct hash<key128_t> {
-    constexpr std::size_t operator()(key128_t const &key) const noexcept {
+    static constexpr std::size_t operator()(key128_t const &key) noexcept {
         return hash<std::uint64_t> {}(key.low ^ hash<std::uint64_t> {}(key.high));
     }
 };
