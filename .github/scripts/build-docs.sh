@@ -5,8 +5,6 @@
 set -euo pipefail
 version=$(cat VERSION)
 name=smashtable_docs_$version out=build/smashtable_docs_$version
-# Rustdoc's JSON is unstable, so it runs on a pinned beta with the bootstrap switch.
-toolchain=${SMASHTABLE_RUST_TOOLCHAIN:-beta-2026-10-18}
 rm -rf "$out" build/docs-scratch && mkdir -p "$out"/{doxygen,headers,python,rust} build/docs-scratch/stub/smashtable
 
 rm -rf build/xml && (cd docs && doxygen conf.dox) && cp -r build/xml/. "$out/doxygen"
@@ -16,7 +14,8 @@ cp python/smashtable.pyi build/docs-scratch/stub/smashtable/__init__.pyi
 griffe dump smashtable --search build/docs-scratch/stub --no-inspection --docstyle google --full \
     --output "$out/python/smashtable.json"
 cp build/docs-scratch/stub/smashtable/__init__.pyi "$out/python/"
-RUSTC_BOOTSTRAP=1 cargo +"$toolchain" rustdoc --lib -- -Z unstable-options --output-format json
+# Stable 1.100 emits rustdoc's JSON only behind `-Z unstable-options`, so this one step bootstraps it.
+RUSTC_BOOTSTRAP=1 cargo rustdoc --lib -- -Z unstable-options --output-format json
 cp "${CARGO_TARGET_DIR:-target}/doc/smashtable.json" "$out/rust/"
 # griffe, rustdoc and Doxygen's body locations hold absolute paths, which would leak the build machine's directories.
 sed -i "s|$PWD/||g; s|$PWD|.|g; s|$HOME|~|g" "$out/python/smashtable.json" "$out/rust/smashtable.json" "$out"/doxygen/*.xml

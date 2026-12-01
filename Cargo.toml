@@ -2,7 +2,8 @@
 name = "smashtable"
 description = "Transactions across Associative Containers"
 version = "1.0.0-rc.1"
-edition = "2021"
+edition = "2024"
+rust-version = "1.100"
 authors = ["Ash Vardanian"]
 license = "Apache-2.0"
 repository = "https://github.com/ashvardanian/SmashTable"
