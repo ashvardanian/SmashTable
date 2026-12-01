@@ -1,5 +1,16 @@
 # Contributing to SmashTable
 
+## Bugs First
+
+The most useful contributions, in order:
+
+- __A reproducible bug report:__ the smallest input that fails, the exact version and build, the hardware, and what you expected.
+- __A bug fix__ with the test that catches it.
+- __A feature request__ that describes the problem you face.
+
+Features, refactors and "improvements" come last, and only after we agree on a design in an issue.
+SmashTable keeps one design language across its containers and bindings, and code written before that conversation rarely fits it.
+
 ## Compiling C++ Code
 
 The presets in `CMakePresets.json` are the configurations CI builds, and `cmake --list-presets` shows the ones this machine can run.
@@ -106,6 +117,8 @@ A debugger reads it from a core dump as `p 'ashvardanian::smashtable::test::test
 
 ### Running
 
+Configure, build and test the `debug` preset, which treats warnings as errors, as the pre-release workflow does:
+
 ```bash
 cmake --preset debug
 cmake --build --preset debug
@@ -152,19 +165,23 @@ The header pytest prints names the module it imported, `SmashTable <version> fro
 
 Each setting is an environment variable, and in the C++ runners and the benchmarks a `--name` flag of the same name overrides it, as `--seed 7` or `--filter='^avl_tree\.'`:
 
-| Variable                     | Flag                | Default    | Meaning                                                                                |
-| :--------------------------- | :------------------ | :--------- | :------------------------------------------------------------------------------------- |
-| `SMASHTABLE_SEED`            | `--seed`            | `42`       | Any unsigned 64-bit seed, or `random` to draw one, which a run prints                  |
-| `SMASHTABLE_FILTER`          | `--filter`          | unset      | Regex searched in C++ case labels or benchmark rows                                    |
-| `SMASHTABLE_SCALE`           | `--scale`           | `1`        | C++ only: multiplier for the rounds of the randomized and threaded suites, like `0.1`  |
-| `SMASHTABLE_TRAP_ON_FAILURE` | `--trap-on-failure` | `0`        | C++ only: raises `SIGTRAP` at the first failed check, to stop there under a debugger   |
-| `SMASHTABLE_NO_SKIPS`        | `--no-skips`        | `0`        | C++ only: exits with 3 when any case skipped, for runners that must cover everything   |
-| `SMASHTABLE_WARMUP`          | `--warmup`          | `1s`       | Benchmark only: untimed run ahead of each row, like `200ms`, `10s` or `2m`             |
-| `SMASHTABLE_TIME_LIMIT`      | `--time-limit`      | `10s`      | Benchmark only: timed run of each row, like `200ms`, `10s` or `2m`                     |
-| `SMASHTABLE_ROWS`            | `--rows`            | `4096`     | Benchmark only: sorted rows per row-kit benchmark                                      |
-| `SMASHTABLE_KEYS`            | `--keys`            | `16777216` | Benchmark only: keys per layout or store benchmark                                     |
-| `SMASHTABLE_QUERIES`         | `--queries`         | `1048576`  | Benchmark only: queries drawn per benchmark, searched in turn                          |
-| `SMASHTABLE_THREADS`         | `--threads`         | `1`        | Benchmark only: threads timing each row at once, `0` for every hardware thread         |
+| Variable                     | Flag                | Default    | Meaning                                                                       |
+| :--------------------------- | :------------------ | :--------- | :---------------------------------------------------------------------------- |
+| `SMASHTABLE_SEED`            | `--seed`            | `42`       | Any unsigned 64-bit seed, or `random` to draw one, which a run prints         |
+| `SMASHTABLE_FILTER`          | `--filter`          | unset      | Regex searched in C++ case labels or benchmark rows                           |
+| `SMASHTABLE_SCALE`           | `--scale`           | `1`        | C++ only: scales the rounds of the randomized and threaded suites, like `0.1` |
+| `SMASHTABLE_TRAP_ON_FAILURE` | `--trap-on-failure` | `0`        | C++ only: raises `SIGTRAP` at the first failed check¹                         |
+| `SMASHTABLE_NO_SKIPS`        | `--no-skips`        | `0`        | C++ only: exits with 3 when any case skipped²                                 |
+| `SMASHTABLE_WARMUP`          | `--warmup`          | `1s`       | Benchmark only: untimed run ahead of each row, like `200ms`, `10s` or `2m`    |
+| `SMASHTABLE_TIME_LIMIT`      | `--time-limit`      | `10s`      | Benchmark only: timed run of each row, like `200ms`, `10s` or `2m`            |
+| `SMASHTABLE_ROWS`            | `--rows`            | `4096`     | Benchmark only: sorted rows per row-kit benchmark                             |
+| `SMASHTABLE_KEYS`            | `--keys`            | `16777216` | Benchmark only: keys per layout or store benchmark                            |
+| `SMASHTABLE_QUERIES`         | `--queries`         | `1048576`  | Benchmark only: queries drawn per benchmark, searched in turn                 |
+| `SMASHTABLE_THREADS`         | `--threads`         | `1`        | Benchmark only: threads timing each row at once³                              |
+
+> ¹ To stop there under a debugger.
+> ² For runners that must cover everything.
+> ³ `0` for every hardware thread.
 
 A switch is off when unset, empty or `0`, and on otherwise, and a count of zero is refused.
 Python reads only the variables, beside `pytest -k` and pytest's own options, and prints the scale it read without sizing anything by it yet.

@@ -17,6 +17,8 @@ It needs no threads to be useful — the same guarantee that keeps two indexes c
 
 ## What's Inside
 
+The library stacks in layers, from plain cores up to one transaction spanning several stores:
+
 ```bash
   basic_*            → cores, single-threaded     vector · AVL · weight-balanced · hash · flat set · ring · hash index · fixed pool · growing pool
   immutable_*        → built once, read forever     B-tree · S+ tree · Elias-Fano · packed array
@@ -104,7 +106,7 @@ Each transaction reads a key, writes it back incremented and commits, retrying o
 | `serializable`        | 0.76 M/s |  1.07 M/s |  1.91 M/s |  2.56 M/s |
 | `strict_serializable` | 0.70 M/s |  1.09 M/s |  1.81 M/s |  2.58 M/s |
 
-The trees rank one thread's queries among 16 million sorted keys through the "row kit" of the CPU's SIMD family, in rows of one cache line, the default.
+The trees rank one thread's queries among 16 million sorted keys through the [row kit](#immutable-b--s-trees) of the CPU's SIMD family, in rows of one cache line, the default.
 
 | Rank among 16M | `std::lower_bound` | `immutable_b_tree` | `immutable_splus_tree` |
 | :------------- | -----------------: | -----------------: | ---------------------: |
@@ -123,6 +125,8 @@ build_release/smashtable_bench_ranking --filter='layouts\.(u32|u64|key128\.unifo
 Measured on an Apple M5 Pro with Apple Clang 21, the median of three 3-second runs per row.
 
 ## Quickstart
+
+The Python bindings are the quickest way to try the containers, and install from PyPI:
 
 ```bash
 pip install smashtable
@@ -360,6 +364,8 @@ This is the one place the library is deliberately stricter than `dict`, which tr
 
 ## C++ Usage
 
+Fetch the repository at configure time and link the header-only container target:
+
 ```cmake
 include(FetchContent)
 FetchContent_Declare(
@@ -376,6 +382,8 @@ For a system-wide install, standard CMake package discovery works:
 ```bash
 sudo cmake --install build_release
 ```
+
+A project then finds the installed package and links the same target:
 
 ```cmake
 find_package(smashtable REQUIRED)
@@ -651,6 +659,7 @@ A lookup reads one row per level and the rank adds up as the descent goes, with 
 `immutable_splus_tree` keeps every key in sorted leaves and copies separators onto the levels above.
 A lookup lands on the leaf whose position __is__ the rank, so `select` is an index into the leaves.
 
+`row_kit_t` names nine kits: `serial_k` in plain C++, `haswell_k` with AVX2, `skylake_k` with AVX-512, `icelake_k` adding `VPOPCNTDQ`, `neon_k` with Arm NEON, `sve_k` with Arm SVE, `rvv_k` with RISC-V vectors, `powervsx_k` with POWER9 VSX, and `v128_k` with WebAssembly SIMD128.
 Every kit the compiler can emit is compiled into the same artifact, each under its own target attributes, so no global instruction-set flag is needed.
 `detect_row_kit()` probes the processor once and `visit_row_kit` hands the answer over as a __type__, so a tree instantiated over it calls its kit with no table and no branch per key.
 
@@ -819,12 +828,28 @@ Its keys sit in the keys region, so a probe compares a window of them without lo
 A tombstone would make every later probe walk past the erased slot until a rehash, which a fixed-capacity index never runs, so an erase shifts the rest of its run back over the hole instead.
 Every key stays reachable from its home, the deletion bits stay zero, and capacity is at most half the slots, so a run always ends at a free one and a table under constant churn probes no further than a fresh one.
 
-## Multiversioned and Monoversioned Builds
+## Build Variants
+
+SmashTable is header-only, so a build is as small or as large as what its translation units instantiate.
+
+- __Headers alone.__
+  `smashtable::header` carries the include path and `cxx_std_23`, with no library to build and nothing to link.
+- __Containers.__
+  Each container is its own header, so a binary pays compile time and size only for the containers and key types it instantiates.
+- __Row kits.__
+  `basic_flat_set`, `basic_hash_table`, `basic_hash_index`, `immutable_b_tree`, `immutable_splus_tree` and `immutable_elias_fano` take a row kit as a template argument, so the cost grows with containers times kits.
+  A container over the default `native_row_kit_t` carries one kit, and one instantiated per kit for runtime dispatch carries every kit the compiler emits.
+- __CUDA.__
+  `atomic_hash_table` also compiles as device code under `nvcc`, which adds the CUDA toolkit to the translation units that launch kernels.
+- __Python.__
+  `SMASHTABLE_BUILD_PYTHON` builds the CPython extension, which adds the Python development headers to the build.
+
+### Multiversioned and Monoversioned Builds
 
 SmashTable is header-only, so the binary that includes it picks one of two shapes.
 
 - __Multiversioned builds are for distributing to a diverse fleet.__
-  One binary serves every machine when it instantiates a container per row kit and picks among them at runtime with `row_kit_supported`.
+  One binary serves every machine when it instantiates a container per [row kit](#immutable-b--s-trees) and picks among them at runtime with `row_kit_supported`.
 - __Monoversioned builds are for high-velocity environments of identical machines.__
   They instantiate one row kit, the best that machine runs, so builds are much shorter and binaries much smaller.
   Their floor is that machine's `-march`, so they run only on that kind of machine and its successors.
@@ -838,6 +863,8 @@ It runs no __probe__, and its `SMASHTABLE_TARGET_*` macros are the __targets__, 
 `row_kit_compiled` answers __compiled__, and `row_kit_supported` answers __enabled__, a kit both compiled and __detected__ on the running processor, which it asks on every call.
 
 ## Testing
+
+Build and run every C++ suite through the `debug` preset, which treats warnings as errors:
 
 ```bash
 cmake --preset debug
@@ -871,6 +898,16 @@ Two of them run again as GenMC clients over `std::atomic` under RC11, and a thir
 Every `verify` line names a model, the verdict expected of it and the defines, so a new variant is one line and the whole suite reads off the file.
 Most models carry deliberately broken variants — a dropped release, a lock held less long, a batch that writes before it staged — and the run fails if one of those __passes__, which is what keeps a model from going vacuous as the code moves under it.
 It needs `spin`; a `genmc` on the path also runs the three clients.
+
+## Experimental Parts
+
+Experimental parts work today.
+What we reserve is the right to change them before the final release: their ABI, what the default binaries include, the compilation matrix, and the set of kernels and backends.
+
+- __GPU tables.__
+  `atomic_hash_table` is the one container that runs on a GPU, and only under CUDA, from `sm_70` up.
+- __Python.__
+  The CPython extension wraps only the AVL and hash cores, as `SortedMap`, `SortedSet`, `HashMap` and `HashSet` with their stores and transactions.
 
 ## Citation
 
