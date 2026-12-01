@@ -119,9 +119,11 @@ set(SMASHTABLE_CUDA_ARCH
 option(SMASHTABLE_BUILD_BENCH "Compile the native benchmarks, which CTest never runs" OFF)
 option(SMASHTABLE_BUILD_PYTHON "Compile the CPython extension; `scikit-build-core` switches it on" OFF)
 
-if (SMASHTABLE_BUILD_TEST)
+if (SMASHTABLE_BUILD_TEST OR SMASHTABLE_BUILD_BENCH)
     include(cmake/forkunion.cmake)
+endif ()
 
+if (SMASHTABLE_BUILD_TEST)
     add_executable(smashtable_example example.cpp)
     target_link_libraries(smashtable_example PRIVATE smashtable::header smashtable_warnings)
 
@@ -155,18 +157,18 @@ if (SMASHTABLE_BUILD_TEST)
         add_test(NAME test_${subject_} COMMAND smashtable_test_${subject_})
     endforeach ()
 
-    # No benchmark is registered with CTest, so no suite pays for one.
-    if (SMASHTABLE_BUILD_BENCH)
-        foreach (subject_ IN ITEMS commits isolation ranking)
-            add_executable(smashtable_bench_${subject_} bench/${subject_}.cpp)
-            target_include_directories(smashtable_bench_${subject_} PRIVATE bench/)
-            target_link_libraries(
-                smashtable_bench_${subject_} PRIVATE smashtable::header forkunion::header smashtable_warnings
-            )
-        endforeach ()
-    endif ()
-
     include(cmake/smashtable_gpu.cmake)
+endif ()
+
+# No benchmark is registered with CTest, so no suite pays for one, and BENCH alone builds them.
+if (SMASHTABLE_BUILD_BENCH)
+    foreach (subject_ IN ITEMS commits isolation ranking)
+        add_executable(smashtable_bench_${subject_} bench/${subject_}.cpp)
+        target_include_directories(smashtable_bench_${subject_} PRIVATE bench/)
+        target_link_libraries(
+            smashtable_bench_${subject_} PRIVATE smashtable::header forkunion::header smashtable_warnings
+        )
+    endforeach ()
 endif ()
 
 # The `smashtable` extension module, installed at the wheel's root beside its stub and typing marker.

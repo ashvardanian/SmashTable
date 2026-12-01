@@ -13,7 +13,8 @@ Model checking for the protocols the stores promise, with [Spin](https://spinroo
 - `snapshot_reader/`: `snapshot_store::reader_t` and a transaction adopting its stamp, against a commit that prunes behind them.
 - `shared_mutex_order.pml`: three writers and a reader on one `spin_shared_mutex_t`, the fewest where one writer can bypass another.
 - `spin_shared_mutex.pml`: `spin_shared_mutex_t` as one word, the serving ticket at the bottom, readers counted above it and queued writers on top, with the writers' order asserted in every model over it.
-- `transaction_group/`: `transaction_group` over two locked stores, in turn, in two passes, and on one stamp, then over a locked and a partitioned store held through the prune; `one_stamp.pml` runs only with `VERIFY_BACKGROUND=1`.
+- `transaction_group/`: `transaction_group` over two locked stores, in turn, in two passes, and on one stamp, then over a locked and a partitioned store held through the prune.
+  `one_stamp.pml` asks a 65536 MB `@budget`, so `check.sh` skips it unless `VERIFY_MEMORY_MEGABYTES` covers that, which defaults to three quarters of `MemAvailable` on Linux and of the physical memory on macOS.
 
 ## Running
 

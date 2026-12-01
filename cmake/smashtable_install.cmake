@@ -38,7 +38,6 @@ if (SMASHTABLE_INSTALL)
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/smashtableConfig.cmake.in"
         "${CMAKE_CURRENT_BINARY_DIR}/smashtableConfig.cmake"
         INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/smashtable
-        NO_CHECK_REQUIRED_COMPONENTS_MACRO
     )
 
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/smashtableConfig.cmake"

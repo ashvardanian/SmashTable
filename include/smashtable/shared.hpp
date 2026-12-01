@@ -328,6 +328,16 @@
 #if !defined(__clang__)
 #pragma GCC pop_options
 #endif
+/*  GCC's `altivec.h` defines @c bool, @c vector and @c pixel in every C mode; kernels spell
+ *  @c __vector and @c __bool. Before C23 the undef also drops `stdbool.h`'s @c bool, so it comes
+ *  back when that header came first. */
+#undef bool
+#undef vector
+#undef pixel
+#if !defined(__cplusplus) && defined(__bool_true_false_are_defined) && \
+    (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
+#define bool _Bool
+#endif
 #endif
 #if SMASHTABLE_TARGET_V128
 #include <wasm_simd128.h>

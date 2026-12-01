@@ -635,6 +635,7 @@ It answers the same `an_ordered_collection` surface the trees do — bounds, ran
 
 `basic_ring` is a first-in first-out queue over one allocation whose capacity is a power of two fixed at `make`, for batching and read-ahead.
 Two 32-bit counters of pushes and pops wrap together, so their difference is the size and a full ring is told from an empty one without a spare slot.
+Its element accessors `oldest`, `newest`, `operator[]` and `at` take `self` as an explicit object parameter, so a `basic_ring<T>`'s mutable `oldest` converts to a plain `T &(*)(basic_ring<T> &)` rather than a member pointer, and `std::move(ring).at(0)` binds the `const` overload.
 
 ### Immutable B & S+ Trees
 
