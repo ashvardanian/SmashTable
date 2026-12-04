@@ -161,6 +161,8 @@ void test_growing_pool_grows_without_moving() {
     using pool_t = basic_growing_pool<watched_record_t>;
     expect_equal(pool_t::make(5, 4).status(), status_t::invalid_argument_k, "a limit below the capacity");
     expect_equal(pool_t::make(0, pool_t::capacity_max_k + 1).status(), status_t::invalid_argument_k);
+    auto [wide_first_chunk, wide_first_status] = basic_growing_pool<std::uint8_t, std::uint8_t>::make(129, 129);
+    if (expect_equal(wide_first_status, success_k)) expect_equal(wide_first_chunk.capacity(), std::size_t {129});
 
     constexpr std::uint32_t limit = 100;
     auto [pool, pool_status] = pool_t::make(3, limit);

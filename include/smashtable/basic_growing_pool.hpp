@@ -146,27 +146,28 @@ class basic_growing_pool {
     index_t capacity_ {};
     index_t free_count_ {};
     index_t capacity_limit_ {};
-    index_t first_chunk_ {}; // ? A power of two, though the limit may clip chunk 0
+
+    /** Log2 of the power of two chunk 0 spans, though the limit may clip that chunk. */
+    index_t first_chunk_shift_ {};
     index_t chunks_count_ {};
     SMASHTABLE_NO_UNIQUE_ADDRESS_ allocator_t allocator_ {};
 
     /** The index of the first record of chunk @p chunk, which is also how many records the chunk
      *  spans. */
     [[nodiscard]] std::size_t chunk_start_(std::size_t chunk) const noexcept {
-        return chunk == 0 ? 0 : std::size_t(first_chunk_) << (chunk - 1);
+        return chunk == 0 ? 0 : std::size_t {1} << (first_chunk_shift_ + chunk - 1);
     }
 
     /** Records chunk @p chunk is allocated with, its span clipped to the limit. */
     [[nodiscard]] std::size_t chunk_held_(std::size_t chunk) const noexcept {
         std::size_t const start = chunk_start_(chunk);
-        std::size_t const end = chunk == 0 ? first_chunk_ : start * 2;
+        std::size_t const end = chunk == 0 ? std::size_t {1} << first_chunk_shift_ : start * 2;
         return (end < capacity_limit_ ? end : std::size_t(capacity_limit_)) - start;
     }
 
     /** The chunk record @p index sits in, by the geometry alone. */
     [[nodiscard]] std::size_t chunk_of_(index_t index) const noexcept {
-        unsigned const shift = static_cast<unsigned>(std::countr_zero(first_chunk_));
-        return static_cast<std::size_t>(std::bit_width(static_cast<std::size_t>(index) >> shift));
+        return static_cast<std::size_t>(std::bit_width(static_cast<std::size_t>(index) >> first_chunk_shift_));
     }
 
     /** Chunk @p chunk loaded with acquire, null until it is published, so a reader holding no claim
@@ -224,7 +225,7 @@ class basic_growing_pool {
         if (free_indices_)
             allocator_.deallocate(reinterpret_cast<std::byte *>(free_indices_), capacity_ * sizeof(index_t));
         free_indices_ = nullptr;
-        capacity_ = free_count_ = capacity_limit_ = first_chunk_ = chunks_count_ = 0;
+        capacity_ = free_count_ = capacity_limit_ = first_chunk_shift_ = chunks_count_ = 0;
     }
 
     void steal_(basic_growing_pool &other) noexcept {
@@ -234,7 +235,7 @@ class basic_growing_pool {
         capacity_ = std::exchange(other.capacity_, 0);
         free_count_ = std::exchange(other.free_count_, 0);
         capacity_limit_ = std::exchange(other.capacity_limit_, 0);
-        first_chunk_ = std::exchange(other.first_chunk_, 0);
+        first_chunk_shift_ = std::exchange(other.first_chunk_shift_, 0);
         chunks_count_ = std::exchange(other.chunks_count_, 0);
     }
 
@@ -270,16 +271,13 @@ class basic_growing_pool {
     static expected<basic_growing_pool> make(std::size_t capacity, std::size_t capacity_limit,
                                              allocator_t allocator = {}) noexcept {
         if (capacity_limit > capacity_max_k || capacity > capacity_limit ||
-            capacity_limit > (std::numeric_limits<std::size_t>::max)() / sizeof(value_t))
+            capacity_limit > (std::numeric_limits<std::size_t>::max)() / max_of(sizeof(value_t), sizeof(index_t)))
             return invalid_argument_k;
         basic_growing_pool pool(std::move(allocator));
         if (capacity_limit == 0) return expected<basic_growing_pool>(std::move(pool), success_k);
-        pool.first_chunk_ = static_cast<index_t>(std::bit_ceil(capacity == 0 ? std::size_t {1} : capacity));
+        pool.first_chunk_shift_ = static_cast<index_t>(std::countr_zero(std::bit_ceil(capacity)));
         pool.capacity_limit_ = static_cast<index_t>(capacity_limit);
-        if (status_t const grown = pool.grow_(); failed(grown)) {
-            pool.first_chunk_ = pool.capacity_limit_ = 0;
-            return grown;
-        }
+        if (status_t const grown = pool.grow_(); failed(grown)) return grown;
         return expected<basic_growing_pool>(std::move(pool), success_k);
     }
 
