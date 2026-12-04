@@ -25,6 +25,7 @@ namespace ashvardanian::smashtable {
 
 template <typename callable_type_>
 status_t invoke_safely(callable_type_ &&callable) noexcept {
+#if defined(__cpp_exceptions) && __cpp_exceptions
     if constexpr (noexcept(callable())) {
         callable();
         return success_k;
@@ -44,6 +45,10 @@ status_t invoke_safely(callable_type_ &&callable) noexcept {
             return status_t::unknown_k;
         }
     }
+#else
+    callable();
+    return success_k;
+#endif
 }
 
 /**

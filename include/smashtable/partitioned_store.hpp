@@ -35,7 +35,7 @@ constexpr std::array<type_, sizeof...(sequence_)> move_to_array(type_ *from,
  *  destroys - a moved-from element still has a destructor to run.
  */
 template <typename type_, std::size_t count_, typename generator_type_>
-static expected<std::array<type_, count_>> generate_array_safely(generator_type_ &&generator) noexcept {
+inline expected<std::array<type_, count_>> generate_array_safely(generator_type_ &&generator) noexcept {
     alignas(type_) char raw_parts_mem[count_ * sizeof(type_)];
     type_ *raw_parts = reinterpret_cast<type_ *>(raw_parts_mem);
     for (std::size_t partition_index = 0; partition_index != count_; ++partition_index) {

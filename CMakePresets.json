@@ -66,6 +66,12 @@
       }
     },
     {
+      "name": "linux_armv7",
+      "inherits": "base",
+      "displayName": "Linux ARMv7",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-armv7-gnu.cmake"
+    },
+    {
       "name": "cuda",
       "inherits": "base",
       "description": "Compiles the scoped-atomics test for every device family; it skips at run time without a device.",
@@ -94,6 +100,12 @@
       "cacheVariables": { "ANDROID_ABI": "arm64-v8a", "ANDROID_PLATFORM": "android-28" }
     },
     {
+      "name": "android_armv7",
+      "inherits": "android_arm64",
+      "displayName": "Android ARMv7 through the NDK's own toolchain, compile only",
+      "cacheVariables": { "ANDROID_ABI": "armeabi-v7a" }
+    },
+    {
       "name": "wasm32_emscripten",
       "inherits": "base",
       "displayName": "WebAssembly through Emscripten, one thread, compile only",
@@ -112,6 +124,20 @@
         "CMAKE_CXX_FLAGS": "-pthread --target=wasm64",
         "CMAKE_EXE_LINKER_FLAGS": "-pthread --target=wasm64 -sALLOW_MEMORY_GROWTH"
       }
+    },
+    {
+      "name": "wasm32_wasi",
+      "inherits": "base",
+      "displayName": "WebAssembly 32-bit under WASI",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-wasi.cmake",
+      "environment": { "CXXFLAGS": "$penv{CXXFLAGS} -msimd128 -mrelaxed-simd" }
+    },
+    {
+      "name": "wasm32_wasi_threads",
+      "inherits": "base",
+      "displayName": "WebAssembly 32-bit under WASI with threads",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-wasi-threads.cmake",
+      "environment": { "CXXFLAGS": "$penv{CXXFLAGS} -msimd128 -mrelaxed-simd -fno-exceptions" }
     },
     {
       "name": "machine",
@@ -162,12 +188,16 @@
     { "name": "asan", "configurePreset": "asan" },
     { "name": "tsan", "configurePreset": "tsan" },
     { "name": "linux_i386", "configurePreset": "linux_i386" },
+    { "name": "linux_armv7", "configurePreset": "linux_armv7" },
     { "name": "cuda", "configurePreset": "cuda" },
     { "name": "msvc2026_x64", "configurePreset": "msvc2026_x64", "configuration": "Release" },
     { "name": "msvc2026_arm64", "configurePreset": "msvc2026_arm64", "configuration": "Release" },
     { "name": "android_arm64", "configurePreset": "android_arm64" },
+    { "name": "android_armv7", "configurePreset": "android_armv7" },
     { "name": "wasm32_emscripten", "configurePreset": "wasm32_emscripten" },
     { "name": "wasm64_emscripten", "configurePreset": "wasm64_emscripten" },
+    { "name": "wasm32_wasi", "configurePreset": "wasm32_wasi" },
+    { "name": "wasm32_wasi_threads", "configurePreset": "wasm32_wasi_threads" },
     { "name": "xeon4_hopper", "configurePreset": "xeon4_hopper" },
     { "name": "xeon6_blackwell", "configurePreset": "xeon6_blackwell" },
     { "name": "grace_hopper", "configurePreset": "grace_hopper" },
@@ -192,6 +222,14 @@
       "environment": { "SMASHTABLE_FILTER": "^(?!.*forkunion)" }
     },
     { "name": "linux_i386", "inherits": "base", "configurePreset": "linux_i386" },
+    { "name": "linux_armv7", "inherits": "base", "configurePreset": "linux_armv7" },
+    {
+      "name": "wasm32_wasi",
+      "inherits": "base",
+      "configurePreset": "wasm32_wasi",
+      "filter": { "exclude": { "name": "^test_(hash_table|intrusive_stack|partitioned|pools|shared|snapshot_store)$" } }
+    },
+    { "name": "wasm32_wasi_threads", "inherits": "base", "configurePreset": "wasm32_wasi_threads" },
     {
       "name": "cuda",
       "inherits": "base",

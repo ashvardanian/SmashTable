@@ -1423,6 +1423,7 @@ static void test_dynamic_transaction_group_empties_on_commit_and_reset() {
     expect_equal(group.commit_stamp(), generation_t {0});
 }
 
+#if defined(__cpp_exceptions) && __cpp_exceptions
 /** A long-lived group rewriting the same keys of the same stores asks the allocator for nothing
  *  once its participants and the stores' nodes are warm. */
 static void test_dynamic_group_allocates_nothing_once_warm() {
@@ -1507,6 +1508,7 @@ static void test_dynamic_group_allocates_nothing_across_retries() {
     expect_equal(allocations, std::size_t {0}, "a retry reopens the participant the refused attempt closed");
     expect_equal(group.capacity(), std::size_t {1});
 }
+#endif
 
 /** A spare participant opens on whichever store of its kind joins next, and every store ends up
  *  holding exactly the keys written through it. */
@@ -2213,6 +2215,7 @@ using namespace ashvardanian::smashtable::test;
 
 #pragma region Counted Allocations
 
+#if defined(__cpp_exceptions) && __cpp_exceptions
 void *operator new(std::size_t bytes, std::nothrow_t const &) noexcept {
     test_run.nothrow_allocations.fetch_add(1, std::memory_order_relaxed);
     try {
@@ -2240,6 +2243,7 @@ void operator delete(void *pointer, std::nothrow_t const &) noexcept {
 void operator delete(void *pointer, std::align_val_t alignment, std::nothrow_t const &) noexcept {
     ::operator delete(pointer, alignment); // allocator primitive
 }
+#endif
 
 #pragma endregion Counted Allocations
 
@@ -2297,9 +2301,11 @@ int main(int argc, char **argv) {
                   test_dynamic_transaction_group_joins_each_store_once);
     run_test_case("test_dynamic_transaction_group_empties_on_commit_and_reset",
                   test_dynamic_transaction_group_empties_on_commit_and_reset);
+#if defined(__cpp_exceptions) && __cpp_exceptions
     run_test_case("test_dynamic_group_allocates_nothing_once_warm", test_dynamic_group_allocates_nothing_once_warm);
     run_test_case("test_dynamic_group_allocates_nothing_across_retries",
                   test_dynamic_group_allocates_nothing_across_retries);
+#endif
     run_test_case("test_dynamic_group_rebinds_spares_to_other_stores",
                   test_dynamic_group_rebinds_spares_to_other_stores);
     run_test_case("test_spares_outlive_their_store", test_spares_outlive_their_store);

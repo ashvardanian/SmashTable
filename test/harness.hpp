@@ -21,7 +21,6 @@
 #pragma once
 #include <cctype>  // `std::tolower`
 #include <cmath>   // `std::llround`, `std::isfinite`
-#include <csignal> // `std::signal`, `std::raise`, `SIGSEGV`, `SIGABRT`, `SIGTRAP`
 #include <cstddef> // `std::size_t`
 #include <cstdint> // `std::uint64_t`, `std::uint_least32_t`
 #include <cstdio>  // `std::fputc`, `std::setvbuf`
@@ -47,6 +46,9 @@
 #include "smashtable/row_search.hpp" // `every_row_kit_k`, `row_kit_compiled`, `row_kit_supported`
 #include "smashtable/shared.hpp"     // `status_t`, `succeeded`, `name_of`
 
+#if SMASHTABLE_OS_POSIX_ || SMASHTABLE_OS_WINDOWS_
+#include <csignal> // `std::signal`, `std::raise`, `SIGSEGV`, `SIGABRT`, `SIGTRAP`
+#endif
 #if SMASHTABLE_OS_WINDOWS_
 #include <io.h> // `_write`
 #else
@@ -146,8 +148,10 @@ inline void print([[maybe_unused]] machine_t const &machine, [[maybe_unused]] st
 inline void trap_into_debugger() noexcept {
 #if SMASHTABLE_OS_WINDOWS_
     __debugbreak();
-#else
+#elif SMASHTABLE_OS_POSIX_
     std::raise(SIGTRAP);
+#elif SMASHTABLE_ARCH_WASM_
+    __builtin_trap(); // ? A WebAssembly sandbox has no signals to raise
 #endif
 }
 
@@ -512,6 +516,8 @@ inline int finish_test_run() noexcept {
 
 #pragma region Crash Localization
 
+#if SMASHTABLE_OS_POSIX_ || SMASHTABLE_OS_WINDOWS_
+
 /**
  *  @brief Names the signal and the case in progress, prints a backtrace, then re-raises the signal,
  *      so a crash self-localizes rather than dying silently under CI's output redirection.
@@ -559,6 +565,10 @@ inline void install_test_signal_handlers() noexcept {
     std::signal(SIGBUS, test_fatal_signal_handler);
 #endif
 }
+
+#else
+inline void install_test_signal_handlers() noexcept {}
+#endif
 
 #pragma endregion Crash Localization
 

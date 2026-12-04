@@ -13,6 +13,7 @@
 #include <limits>  // `std::numeric_limits`
 #include <span>    // `std::span`
 #include <utility> // `std::move`, `std::swap`
+#include <vector>  // `std::vector`
 
 #include <smashtable/basic_ring.hpp>
 
@@ -55,7 +56,7 @@ void test_order_across_wraparound() {
     split_mix_generator_t generator {case_stream_key()};
     auto [ring, ring_status] = basic_ring<std::uint64_t>::make(16);
     if (!expect_equal(ring_status, success_k)) return;
-    std::uint64_t oracle[1 << 16];
+    std::vector<std::uint64_t> oracle(1 << 16);
     std::size_t oracle_first = 0;
     std::size_t oracle_end = 0;
     std::uint64_t next_value = 0;

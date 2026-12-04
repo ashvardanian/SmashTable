@@ -25,7 +25,7 @@ settings(
     std_collections_baseline_paths = ["include/smashtable/reference_store.hpp"],
     # Uppercase non-cache CMake names this project publishes, and the third-party and toolchain inputs it sets.
     cmake_published_variables = [],
-    cmake_third_party_variables = [],
+    cmake_third_party_variables = ["ARMV7_TOOLCHAIN_PATH", "ARMV7_TRIPLE", "ARMV7_COMPILER_SUFFIX", "ARMV7_SYSROOT", "ARMV7_QEMU_LD_PREFIX", "ARMV7_QEMU_CPU"],
     codegen_macro_prefix = "",
     # Its macro prefix, the headers that alone read the operating-system predefines, and the predefines beyond
     # the operating systems that its identity also answers.
