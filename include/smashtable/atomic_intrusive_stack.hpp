@@ -54,7 +54,8 @@ class atomic_intrusive_stack {
 
     /** Takes every record pushed so far, the newest first and linked through @c next, or null. */
     [[nodiscard]] record_t *take_all() noexcept {
-        static_assert(sizeof(atomic_intrusive_stack) == sizeof(record_t *), "one pointer word");
+        static_assert(sizeof(atomic_intrusive_stack) == sizeof(record_t *),
+                      "the top pointer is the stack's whole state, so the one CAS on it leaves nothing unsynchronized");
         return atomic_reference_<record_t *>(newest_).exchange(nullptr, memory_order_acquire_k);
     }
 };

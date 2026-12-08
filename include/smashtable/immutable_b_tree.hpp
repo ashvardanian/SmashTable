@@ -76,7 +76,7 @@ class immutable_b_tree {
 
     static_assert(a_row_searchable_key<key_t>, "the row kits search the key, whatever rides beside it");
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "immutable_b_tree requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
 
   private:
     using words_allocator_t = typename std::allocator_traits<allocator_t>::template rebind_alloc<word_t>;

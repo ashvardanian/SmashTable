@@ -158,7 +158,7 @@ class immutable_packed_array {
 
     static_assert(sizeof(value_t) <= sizeof(std::uint64_t), "the array packs unsigned values of at most 64 bits");
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "immutable_packed_array requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
 
   private:
     template <typename, an_allocator<std::uint64_t>, a_row_kit>

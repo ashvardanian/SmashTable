@@ -42,6 +42,7 @@ regex = "(?P<value>.+)"
 
 [project.urls]
 Homepage = "https://github.com/ashvardanian/SmashTable"
+Documentation = "https://www.unum.cloud/docs/smashtable"
 Repository = "https://github.com/ashvardanian/SmashTable.git"
 
 # Groups rather than extras, so pytest stays out of the published wheel's metadata.

@@ -87,8 +87,10 @@ void test_random_writes_match_the_oracle() {
     using store_t = store_type_;
     using member_t = typename store_t::value_type;
 
-    static_assert(store_t::is_associative::value, "Container must be key-value");
-    static_assert(store_t::is_transactional::value, "Container must be transactional");
+    static_assert(store_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(store_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     split_mix_generator_t generator {case_stream_key()};
     store_t engine;

@@ -129,7 +129,7 @@ class atomic_hash_table {
     using const_slot_ref_t = hash_atomic_slot_ref<value_type_ const, hasher_t, waiting_policy_type_, atomic_reference_>;
 
     static_assert(std::is_unsigned<offset_t>(),
-                  "Hash value must be an unsigned integer, like std::uint32_t or std::uint64_t!");
+                  "probing wraps hashes modulo the slot count, which only unsigned arithmetic defines");
 
   public:
     /** STL-compatibility definitions, narrowed to what a pinned table can honestly provide. */
@@ -254,7 +254,7 @@ class atomic_hash_table {
      */
     template <typename convertible_key_type_, typename convertible_mapped_type_>
     constexpr status_t emplace(convertible_key_type_ &&key, convertible_mapped_type_ &&value) noexcept {
-        static_assert(has_values_k, "A two-argument emplace is only available for maps");
+        static_assert(has_values_k, "a two-argument emplace stores a mapped value, which a set has no room for");
         return probe_to_upsert_(
             key,
             [&](slot_ref_t &unused_slot) noexcept {
@@ -274,7 +274,7 @@ class atomic_hash_table {
      */
     template <typename convertible_key_type_>
     constexpr status_t emplace(convertible_key_type_ &&key) noexcept {
-        static_assert(!has_values_k, "A one-argument emplace is only available for sets");
+        static_assert(!has_values_k, "a one-argument emplace names a key alone, which leaves a map's value unset");
         return probe_to_upsert_(
             key,
             [&](slot_ref_t &unused_slot) noexcept {
@@ -292,7 +292,7 @@ class atomic_hash_table {
      */
     template <typename comparable_key_type_, typename convertible_mapped_type_>
     constexpr status_t update(comparable_key_type_ &&key, convertible_mapped_type_ &&new_value) noexcept {
-        static_assert(has_values_k, "update() is only available for maps, not sets");
+        static_assert(has_values_k, "update() replaces the mapped value, which a set does not store");
         bool const found =
             probe_to_find_<slot_ref_t>(std::forward<comparable_key_type_>(key), [&](slot_ref_t const &slot) noexcept {
                 slot.value_ref() = std::forward<convertible_mapped_type_>(new_value);

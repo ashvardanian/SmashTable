@@ -353,7 +353,7 @@ class immutable_splus_tree {
     static constexpr std::size_t fanout_k = keys_per_row_ + 1;
 
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "immutable_splus_tree requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
 
   private:
     using words_allocator_t = typename std::allocator_traits<allocator_t>::template rebind_alloc<word_t>;

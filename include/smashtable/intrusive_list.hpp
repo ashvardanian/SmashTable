@@ -109,6 +109,8 @@ struct intrusive_list {
     }
 };
 
-static_assert(sizeof(intrusive_list<>) == 8, "two 32-bit indices");
+static_assert(
+    sizeof(intrusive_list<>) == 8,
+    "a list head is just its two ends, one 8-byte word that hot entries embed without outgrowing a power of two");
 
 } // namespace ashvardanian::smashtable

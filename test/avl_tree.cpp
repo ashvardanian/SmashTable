@@ -874,9 +874,10 @@ static void check_splice_keeps_addresses_and_leaves_ties() {
 /** Post-decrement must exist for the type to model @c std::bidirectional_iterator. */
 template <typename tree_type_>
 static void check_iterator_post_decrement() {
-    static_assert(std::bidirectional_iterator<typename tree_type_::iterator>, "iterator must be bidirectional");
+    static_assert(std::bidirectional_iterator<typename tree_type_::iterator>,
+                  "the test walks back from end(), so the iterator must model the standard bidirectional concept");
     static_assert(std::bidirectional_iterator<typename tree_type_::const_iterator>,
-                  "const_iterator must be bidirectional");
+                  "the const iterator walks back from end() too, so it must model the same concept");
 
     using member_t = typename tree_type_::value_type;
     tree_type_ tree;

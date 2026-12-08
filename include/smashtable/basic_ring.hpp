@@ -44,7 +44,7 @@ class basic_ring {
     static constexpr std::size_t capacity_limit_k = std::size_t {1} << 31;
 
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "basic_ring requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
     static_assert(std::is_nothrow_move_constructible_v<value_t> && std::is_nothrow_move_assignable_v<value_t>,
                   "basic_ring moves elements in noexcept code, so they must move without throwing");
 

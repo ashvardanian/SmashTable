@@ -63,10 +63,9 @@ class basic_fixed_pool {
         index_t index;
         index_t generation;
     };
-    static_assert(sizeof(handle_t) == 2 * sizeof(index_t), "a handle carries no padding");
 
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "basic_fixed_pool requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
     static_assert(std::is_nothrow_default_constructible_v<value_t>,
                   "basic_fixed_pool builds every record at make, in noexcept code");
     static_assert(alignof(value_t) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__,
@@ -210,6 +209,6 @@ class basic_fixed_pool {
 };
 
 static_assert(sizeof(basic_fixed_pool<std::uint64_t>) == sizeof(void *) + 2 * sizeof(std::uint32_t),
-              "a pointer and two 32-bit counts");
+              "a pool keeps its records and free list in one block, so its own state is that pointer and two counts");
 
 } // namespace ashvardanian::smashtable

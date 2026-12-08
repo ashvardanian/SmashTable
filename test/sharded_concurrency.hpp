@@ -977,8 +977,10 @@ void check_sharded_window_read_is_validated() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     constexpr trivial_id_t span_k = 200, seeded_every_k = 10;
     constexpr trivial_id_t window_lower_k = 20, window_upper_k = 80;

@@ -11,6 +11,7 @@ Readers see one instant only when every store shares one commit order; otherwise
 It's implemented in __C++ 23__ as header-only templates, and exposed to __Python 3__ through the raw CPython API.
 The headers need a C++23 compiler: GCC 15, Clang 22 with libstdc++ 15 or libc++ 22, Xcode 26 or VS 2026; CUDA code needs nvcc 13.5.
 Building from source needs CMake 4.3, or 4.4 with CUDA, which `pip install cmake` provides where the system package is older.
+SmashTable's documentation lives at [www.unum.cloud/docs/smashtable](https://www.unum.cloud/docs/smashtable).
 
 Three `std::map`s cannot do this, and neither can three `dict`s.
 It needs no threads to be useful — the same guarantee that keeps two indexes consistent under contention is what keeps them consistent when an exception unwinds a loop halfway through.

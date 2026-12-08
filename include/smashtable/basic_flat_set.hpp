@@ -56,7 +56,7 @@ class basic_flat_set {
     using is_associative = std::false_type;
 
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "basic_flat_set requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
     static_assert(std::is_nothrow_move_assignable_v<value_t>,
                   "shifting the tail moves elements inside noexcept code, so they must move-assign without throwing");
 

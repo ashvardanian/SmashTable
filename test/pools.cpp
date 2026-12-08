@@ -50,11 +50,14 @@ struct doubly_linked_record_t {
 };
 
 static_assert(a_generation_tagged_record<watched_record_t, std::uint32_t> &&
-              !a_generation_tagged_record<std::uint64_t, std::uint32_t>);
+                  !a_generation_tagged_record<std::uint64_t, std::uint32_t>,
+              "only records carrying a generation get stale-handle checks, and a bare word gets none");
 static_assert(sizeof(basic_fixed_pool<watched_record_t>::handle_t) == 8, "a handle fits one event word");
 static_assert(a_singly_linked_record_array<singly_linked_record_t[4], std::uint32_t> &&
-              !a_doubly_linked_record_array<singly_linked_record_t[4], std::uint32_t>);
-static_assert(a_doubly_linked_record_array<basic_fixed_pool<doubly_linked_record_t>, std::uint32_t>);
+                  !a_doubly_linked_record_array<singly_linked_record_t[4], std::uint32_t>,
+              "a one-way record has no previous link, so its list test covers the unlink by walk");
+static_assert(a_doubly_linked_record_array<basic_fixed_pool<doubly_linked_record_t>, std::uint32_t>,
+              "a fixed pool indexes like an array, so its two-way records cover the unlink in place");
 
 #pragma endregion Fixtures
 

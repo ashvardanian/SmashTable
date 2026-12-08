@@ -85,7 +85,8 @@ union hash_bucket_head_t {
     std::uint64_t u64;
 };
 
-static_assert(sizeof(hash_bucket_head_t) == sizeof(std::uint64_t));
+static_assert(sizeof(hash_bucket_head_t) == sizeof(std::uint64_t),
+              "both lanes share one 64-bit word, so a single atomic flips a slot's two state bits together");
 
 /** Bitmask selecting one slot within a bucket header lane. */
 using hash_bucket_mask_t = std::uint32_t;
@@ -297,8 +298,10 @@ struct hash_layout_for<value_type_ const, hasher_type_> {
     static constexpr bool will_memcpy_vals() noexcept { return unqualified_t::will_memcpy_vals(); }
 };
 
-static_assert(hash_layout_for<int, hash<int>>::will_memcpy_keys());
-static_assert(hash_layout_for<mapping<int, int>, hash<int>>::will_memcpy_keys());
+static_assert(hash_layout_for<int, hash<int>>::will_memcpy_keys(),
+              "integer sets duplicate by one memcpy of the bucket block");
+static_assert(hash_layout_for<mapping<int, int>, hash<int>>::will_memcpy_keys(),
+              "integer maps duplicate by one memcpy of the bucket block");
 
 /** Defers to @c hash for whatever key arrives, rather than fixing one at declaration. */
 struct default_hash_t {

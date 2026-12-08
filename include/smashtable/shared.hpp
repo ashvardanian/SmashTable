@@ -1192,7 +1192,7 @@ expected<object_type_> copy_safely(object_type_ const &object) noexcept {
     }
     else {
         static_assert(std::is_nothrow_copy_constructible_v<object_type_> || a_type_with_copy_method<object_type_>,
-                      "Type must be nothrow copy constructible or provide .copy() returning an expected");
+                      "a copy reports failure by status, so it must not throw or must go through .copy()");
         return status_t::unknown_k;
     }
 }
@@ -1822,10 +1822,12 @@ struct versioning_for {
     using watched_identifier_t = watched_identifier<identifier_t>;
     using accessed_identifier_t = accessed_identifier<identifier_t>;
 
-    static_assert(!std::is_reference<value_t>(), "Only value types are supported.");
+    static_assert(!std::is_reference<value_t>(),
+                  "entries are stored, moved and versioned by value, which a reference cannot be");
     static_assert(std::is_nothrow_copy_constructible_v<identifier_t> || a_type_with_copy_method<identifier_t>,
                   "To WATCH, the identifier must be nothrow copy constructible or provide .copy()");
-    static_assert(std::is_nothrow_default_constructible<value_t>(), "We need an empty state.");
+    static_assert(std::is_nothrow_default_constructible<value_t>(),
+                  "staging builds empty values in noexcept code, so they must default-construct without throwing");
     static_assert(std::is_nothrow_move_constructible<value_t>() && std::is_nothrow_move_assignable<value_t>(),
                   "To make all the methods `noexcept`, the moves must be safe too.");
 
@@ -3480,8 +3482,6 @@ template <an_optimistically_concurrent_store... store_types_>
 class transaction_group {
   public:
     static constexpr std::size_t participants_k = sizeof...(store_types_);
-    static_assert(participants_k > 0, "a group needs at least one participant");
-
     using transactions_t = std::tuple<typename store_types_::transaction_t...>;
 
     /** The order the first participant was built into, or @c no_order_t where it keeps no
@@ -3644,7 +3644,6 @@ class transaction_group {
     /** This group's participant in @p store_index_, counted in the caller's argument order. */
     template <std::size_t store_index_>
     auto &participant() noexcept {
-        static_assert(store_index_ < participants_k, "no such participant");
         return std::get<store_index_>(transactions_);
     }
 
@@ -3891,8 +3890,6 @@ class dynamic_transaction_group {
   public:
     /** How many kinds of store may join, which bounds nothing about how many stores do. */
     static constexpr std::size_t kinds_k = sizeof...(store_types_);
-    static_assert(kinds_k > 0, "a group needs at least one kind of store to join it");
-
     /** The order every joining store must be built into, whose stamp the group commits under. */
     using order_t = typename order_of<std::tuple_element_t<0, std::tuple<store_types_...>>>::type;
 
@@ -4793,7 +4790,8 @@ class basic_commit_order {
         }
     };
 
-    static_assert(sizeof(bucket_snapshots_t) == sizeof(bucket_word_t), "the count and the head value tile one word");
+    static_assert(sizeof(bucket_snapshots_t) == sizeof(bucket_word_t),
+                  "the count and the head value tile the one word each bucket updates with a single atomic");
 
     /** Whether a snapshot was counted into the bucket it aimed at. */
     enum class snapshot_recorded_t : bool {

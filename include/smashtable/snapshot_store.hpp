@@ -342,8 +342,9 @@ class snapshot_store {
         void peek(callback_found_type_ &&callback_found,
                   callback_missing_type_ &&callback_missing = {}) const noexcept {
             static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                          "callback_found must be noexcept invocable with value_t const &");
-            static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                          "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+            static_assert(is_safe_callback<callback_missing_type_>,
+                          "callback_missing runs in noexcept code, so it must never throw");
             if (standing_) callback_found(standing_->payload);
             else callback_missing();
         }
@@ -526,7 +527,7 @@ class snapshot_store {
         {
             static_assert(
                 is_safe_callback_for<callback_type_, identifier_t const &, generation_t, presence_t, value_t const &>,
-                "callback must be noexcept invocable with the key, the stamp, the presence and the value");
+                "the callback runs in noexcept code, so it takes key, stamp, presence and value and never throws");
             store_->for_each_version_between_(stamp, snapshot_, std::forward<callback_type_>(callback));
             return success_k;
         }
@@ -1687,7 +1688,7 @@ class snapshot_store {
         template <typename callback_type_ = no_op_t>
         status_t for_each(callback_type_ &&callback) const noexcept {
             static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                          "callback must be noexcept invocable with value_t const &");
+                          "the callback runs in noexcept code, so it takes value_t const & and never throws");
 
             status_t const recorded = record_whole_keyspace_read_();
             if constexpr (ordered_core_k) {
@@ -1749,8 +1750,9 @@ class snapshot_store {
             requires ordered_core_k
         {
             static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                          "callback_found must be noexcept invocable with value_t const &");
-            static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                          "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+            static_assert(is_safe_callback<callback_missing_type_>,
+                          "callback_missing runs in noexcept code, so it must never throw");
 
             bool found = false;
             status_t recorded = success_k;
@@ -1796,8 +1798,9 @@ class snapshot_store {
             requires ordered_core_k
         {
             static_assert(is_safe_callback_for<callback_found_type_, std::size_t>,
-                          "callback_found must be noexcept invocable with std::size_t");
-            static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                          "callback_found runs in noexcept code, so it takes std::size_t and never throws");
+            static_assert(is_safe_callback<callback_missing_type_>,
+                          "callback_missing runs in noexcept code, so it must never throw");
 
             auto const [key_is_present, status] = contains(comparable);
             if (failed(status)) return status;
@@ -2905,8 +2908,9 @@ class snapshot_store {
     void find_at_(comparable_type_ &&comparable, generation_t snapshot, callback_found_type_ &&callback_found,
                   callback_missing_type_ &&callback_missing) const noexcept {
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         versioned_t const *readable = readable_version_(comparable, snapshot);
         if (readable) callback_found(readable->payload);
@@ -3625,8 +3629,9 @@ class snapshot_store {
         requires ordered_core_k
     {
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
         visible_keys().peek(std::forward<callback_found_type_>(callback_found),
                             std::forward<callback_missing_type_>(callback_missing));
         return success_k;
@@ -3806,8 +3811,9 @@ class snapshot_store {
         requires ranked_core_k
     {
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         auto const *node = entries_.select_augmented(ordinal);
         if (node) callback_found(node->payload.payload);
@@ -3831,8 +3837,9 @@ class snapshot_store {
         requires ranked_core_k
     {
         static_assert(is_safe_callback_for<callback_found_type_, std::size_t>,
-                      "callback_found must be noexcept invocable with std::size_t");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes std::size_t and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         versioned_t const *readable = readable_version_(comparable, published_stamp_());
         if (!readable) {
@@ -3900,9 +3907,9 @@ class snapshot_store {
     status_t insert_if_missing(value_t &&value, callback_inserted_type_ &&callback_inserted = {},
                                callback_existing_type_ &&callback_existing = {}) noexcept {
         static_assert(is_safe_callback_for<callback_existing_type_, value_t const &>,
-                      "callback_existing must be noexcept invocable with value_t const &");
+                      "callback_existing runs in noexcept code, so it takes value_t const & and never throws");
         static_assert(is_safe_callback_for<callback_inserted_type_, value_t const &>,
-                      "callback_inserted must be noexcept invocable with value_t const &");
+                      "callback_inserted runs in noexcept code, so it takes value_t const & and never throws");
 
         if (versioned_t const *present = readable_version_(mapping_key_or_itself<value_t>(value), published_stamp_())) {
             callback_existing(present->payload);
@@ -4098,7 +4105,7 @@ class snapshot_store {
     template <typename callback_type_ = no_op_t>
     status_t for_each(callback_type_ &&callback) const noexcept {
         static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                      "callback must be noexcept invocable with value_t const &");
+                      "the callback runs in noexcept code, so it takes value_t const & and never throws");
         for_each_at_(published_stamp_(), std::forward<callback_type_>(callback));
         return success_k;
     }

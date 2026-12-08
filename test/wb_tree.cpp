@@ -843,7 +843,8 @@ struct unaugmented_reference_layout_t {
     std::size_t size;
 };
 
-static_assert(std::is_empty_v<no_augmentation_t>, "The default policy must be an empty type");
+static_assert(std::is_empty_v<no_augmentation_t>,
+              "an empty default policy is elided from the node, which the layout pins below rely on");
 static_assert(sizeof(ordered_node_t) == sizeof(unaugmented_reference_layout_t),
               "The default augmentation must not add a byte to the node");
 static_assert(alignof(ordered_node_t) == alignof(unaugmented_reference_layout_t),

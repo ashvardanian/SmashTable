@@ -911,7 +911,7 @@ class monotonic_store {
         template <typename callback_type_ = no_op_t>
         status_t for_each(callback_type_ &&callback) const noexcept {
             static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                          "callback must be noexcept invocable with value_t const &");
+                          "the callback runs in noexcept code, so it takes value_t const & and never throws");
 
             for (auto staged = changes_.begin(); staged != changes_.end(); ++staged) {
                 if ((*staged).presence != presence_t::present_k) continue;
@@ -2243,8 +2243,9 @@ class monotonic_store {
                   callback_missing_type_ &&callback_missing = {}) const noexcept {
 
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         auto found = entries_.find(std::forward<comparable_type_>(comparable));
         versioned_t const *readable = found != entries_.end() ? readable_version_(*found) : nullptr;
@@ -2278,8 +2279,9 @@ class monotonic_store {
         requires an_ordered_collection<versioned_chains_t>
     {
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         for (auto cursor = entries_.begin(); cursor != entries_.end(); ++cursor)
             if (versioned_t const *readable = readable_version_(*cursor)) {
@@ -2334,8 +2336,9 @@ class monotonic_store {
     {
 
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         // Inclusive on the first probe, then strictly-greater steps over keys that are staged but not
         // yet committed, so a cursor walk sees every key exactly once and never skips the smallest.
@@ -2369,8 +2372,9 @@ class monotonic_store {
     {
 
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         // One entry per key means the strict successor lands on the next key, never on another
         // version of the one the caller just held, so a cursor walk cannot repeat itself.
@@ -2402,7 +2406,7 @@ class monotonic_store {
     template <typename callback_type_ = no_op_t>
     status_t for_each(callback_type_ &&callback) const noexcept {
         static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                      "callback must be noexcept invocable with value_t const &");
+                      "the callback runs in noexcept code, so it takes value_t const & and never throws");
 
         for (auto cursor = entries_.begin(); cursor != entries_.end(); ++cursor) {
             versioned_t const *readable = readable_version_(*cursor);

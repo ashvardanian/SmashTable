@@ -69,7 +69,7 @@ class basic_vector {
 
     // Allocator propagation requirement for exception-free move assignment
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "basic_vector requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
 
     // Reallocation moves every element inside a `noexcept` function, so a throwing move terminates
     static_assert(std::is_nothrow_move_constructible_v<value_t>,
@@ -367,7 +367,7 @@ class basic_vector {
         else {
             static_assert(std::is_nothrow_constructible_v<value_t, args_types_...> ||
                               a_type_with_make_method<value_t, args_types_...>,
-                          "Type must be nothrow constructible or provide a static .make(...)");
+                          "emplace reports failure by status, so the element must not throw or must build via make");
             return status_t::unknown_k;
         }
     }

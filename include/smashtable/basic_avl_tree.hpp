@@ -1175,7 +1175,7 @@ class basic_avl_tree {
 
     // Allocator propagation requirement for exception-free move assignment
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "basic_avl_tree requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
 
     using is_associative = std::bool_constant<a_mapping<value_t>>;
 

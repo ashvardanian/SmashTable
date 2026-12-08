@@ -100,7 +100,8 @@ class locked_store {
          *  rollback, reset or @c release_validation that answers it, and a publication under a
          *  stamp for the prune after it; empty between such pairs, and released with it. */
         unique_lock<mutex_t> validation_;
-        static_assert(std::is_nothrow_move_constructible<inner_transaction_t>());
+        static_assert(std::is_nothrow_move_constructible<inner_transaction_t>(),
+                      "moves and discards relocate the inner transaction inside noexcept code, so it must not throw");
 
         /** The mutex for one call: the hold a validation left, or a fresh one. */
         unique_lock<mutex_t> held_() noexcept {

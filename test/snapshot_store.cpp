@@ -311,7 +311,8 @@ static void test_isolation_traits() {
                   "Snapshot Isolation subsumes what `monotonic_store` promises");
     static_assert(an_optimistically_concurrent_store<store_type_>,
                   "the store stages, validates and commits like every other optimistic store");
-    static_assert(store_type_::is_transactional::value);
+    static_assert(store_type_::is_transactional::value,
+                  "the store reports itself transactional, so generic code reaches its transactions");
 
     store_type_ store;
     expect_true(store.empty());

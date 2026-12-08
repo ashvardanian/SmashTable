@@ -441,9 +441,9 @@ class reference_store {
                         callback_existing_type_ &&callback_existing = {}) noexcept {
 
             static_assert(is_safe_callback_for<callback_existing_type_, value_t const &>,
-                          "callback_existing must be noexcept invocable with value_t const &");
+                          "callback_existing runs in noexcept code, so it takes value_t const & and never throws");
             static_assert(is_safe_callback_for<callback_inserted_type_, value_t const &>,
-                          "callback_inserted must be noexcept invocable with value_t const &");
+                          "callback_inserted runs in noexcept code, so it takes value_t const & and never throws");
 
             auto [identifier, status] = copy_safely<identifier_t>(mapping_key_or_itself(element));
             if (failed(status)) return status;
@@ -468,9 +468,9 @@ class reference_store {
                                    callback_existing_type_ &&callback_existing = {}) noexcept {
 
             static_assert(is_safe_callback_for<callback_existing_type_, value_t const &>,
-                          "callback_existing must be noexcept invocable with value_t const &");
+                          "callback_existing runs in noexcept code, so it takes value_t const & and never throws");
             static_assert(is_safe_callback_for<callback_inserted_type_, value_t const &>,
-                          "callback_inserted must be noexcept invocable with value_t const &");
+                          "callback_inserted runs in noexcept code, so it takes value_t const & and never throws");
 
             auto [identifier, status] = copy_safely<identifier_t>(mapping_key_or_itself(element));
             if (failed(status)) return status;
@@ -496,9 +496,9 @@ class reference_store {
                                    callback_existing_type_ &&callback_existing = {}) noexcept {
 
             static_assert(is_safe_callback_for<callback_existing_type_, value_t const &>,
-                          "callback_existing must be noexcept invocable with value_t const &");
+                          "callback_existing runs in noexcept code, so it takes value_t const & and never throws");
             static_assert(is_safe_callback_for<callback_inserted_type_, value_t const &>,
-                          "callback_inserted must be noexcept invocable with value_t const &");
+                          "callback_inserted runs in noexcept code, so it takes value_t const & and never throws");
 
             auto [identifier, status] = copy_safely<identifier_t>(mapping_key_or_itself(element));
             if (failed(status)) return status;
@@ -655,8 +655,9 @@ class reference_store {
                       callback_missing_type_ &&callback_missing = {}) const noexcept {
 
             static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                          "callback_found must be noexcept invocable with value_t const &");
-            static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                          "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+            static_assert(is_safe_callback<callback_missing_type_>,
+                          "callback_missing runs in noexcept code, so it must never throw");
 
             if (auto iterator = changes_.find(std::forward<comparable_type_>(comparable)); iterator != changes_.end()) {
                 if (iterator->presence == presence_t::present_k) callback_found(iterator->payload);
@@ -760,8 +761,9 @@ class reference_store {
                              callback_missing_type_ &&callback_missing = {}) const noexcept {
 
             static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                          "callback_found must be noexcept invocable with value_t const &");
-            static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                          "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+            static_assert(is_safe_callback<callback_missing_type_>,
+                          "callback_missing runs in noexcept code, so it must never throw");
 
             auto &store = store_ref();
             merge_first_(
@@ -794,8 +796,9 @@ class reference_store {
                              callback_missing_type_ &&callback_missing = {}) const noexcept {
 
             static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                          "callback_found must be noexcept invocable with value_t const &");
-            static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                          "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+            static_assert(is_safe_callback<callback_missing_type_>,
+                          "callback_missing runs in noexcept code, so it must never throw");
 
             auto &store = store_ref();
             merge_first_(
@@ -856,8 +859,9 @@ class reference_store {
                         callback_missing_type_ &&callback_missing = {}) const noexcept {
 
             static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                          "callback_found must be noexcept invocable with value_t const &");
-            static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                          "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+            static_assert(is_safe_callback<callback_missing_type_>,
+                          "callback_missing runs in noexcept code, so it must never throw");
 
             std::size_t visible_index = 0;
             bool found = false;
@@ -891,8 +895,9 @@ class reference_store {
                       callback_missing_type_ &&callback_missing = {}) const noexcept {
 
             static_assert(is_safe_callback_for<callback_found_type_, std::size_t>,
-                          "callback_found must be noexcept invocable with std::size_t");
-            static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                          "callback_found runs in noexcept code, so it takes std::size_t and never throws");
+            static_assert(is_safe_callback<callback_missing_type_>,
+                          "callback_missing runs in noexcept code, so it must never throw");
 
             auto const ordering = changes_.key_comp();
             identifier_t const target(comparable);
@@ -923,7 +928,7 @@ class reference_store {
         template <typename callback_type_ = no_op_t>
         status_t for_each(callback_type_ &&callback) const noexcept {
             static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                          "callback must be noexcept invocable with value_t const &");
+                          "the callback runs in noexcept code, so it takes value_t const & and never throws");
 
             for (auto iterator = changes_.begin(); iterator != changes_.end(); ++iterator) {
                 if (iterator->presence != presence_t::present_k) continue;
@@ -1369,8 +1374,9 @@ class reference_store {
                              callback_missing_type_ &&callback_missing = {}) const noexcept {
 
         static_assert(is_safe_callback_for<callback_found_type_, versioned_entry_t const &>,
-                      "callback_found must be noexcept invocable with versioned_entry_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes versioned_entry_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         auto range = entries_.equal_range(std::forward<comparable_type_>(comparable));
 
@@ -1655,9 +1661,9 @@ class reference_store {
                     callback_existing_type_ &&callback_existing = {}) noexcept {
 
         static_assert(is_safe_callback_for<callback_existing_type_, value_t const &>,
-                      "callback_existing must be noexcept invocable with value_t const &");
+                      "callback_existing runs in noexcept code, so it takes value_t const & and never throws");
         static_assert(is_safe_callback_for<callback_inserted_type_, value_t const &>,
-                      "callback_inserted must be noexcept invocable with value_t const &");
+                      "callback_inserted runs in noexcept code, so it takes value_t const & and never throws");
 
         if (auto const existing = find_visible_present_(mapping_key_or_itself(element)); existing != entries_.end()) {
             callback_existing(existing->payload);
@@ -1679,9 +1685,9 @@ class reference_store {
                                callback_existing_type_ &&callback_existing = {}) noexcept {
 
         static_assert(is_safe_callback_for<callback_existing_type_, value_t const &>,
-                      "callback_existing must be noexcept invocable with value_t const &");
+                      "callback_existing runs in noexcept code, so it takes value_t const & and never throws");
         static_assert(is_safe_callback_for<callback_inserted_type_, value_t const &>,
-                      "callback_inserted must be noexcept invocable with value_t const &");
+                      "callback_inserted runs in noexcept code, so it takes value_t const & and never throws");
 
         if (auto const existing = find_visible_present_(mapping_key_or_itself(element)); existing != entries_.end()) {
             callback_existing(existing->payload);
@@ -1704,9 +1710,9 @@ class reference_store {
                               callback_existing_type_ &&callback_existing = {}) noexcept {
 
         static_assert(is_safe_callback_for<callback_existing_type_, value_t const &>,
-                      "callback_existing must be noexcept invocable with value_t const &");
+                      "callback_existing runs in noexcept code, so it takes value_t const & and never throws");
         static_assert(is_safe_callback_for<callback_inserted_type_, value_t const &>,
-                      "callback_inserted must be noexcept invocable with value_t const &");
+                      "callback_inserted runs in noexcept code, so it takes value_t const & and never throws");
 
         // The element that gives way is reported by the compaction itself, which is also what decides
         // whether there was one - so nothing has to probe for the key before the write.
@@ -1854,8 +1860,9 @@ class reference_store {
                   callback_missing_type_ &&callback_missing = {}) const noexcept {
 
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         find_visible_entry_(
             std::forward<comparable_type_>(comparable),
@@ -1913,8 +1920,9 @@ class reference_store {
                          callback_missing_type_ &&callback_missing = {}) const noexcept {
 
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         auto iterator = entries_.lower_bound(std::forward<comparable_type_>(comparable));
 
@@ -1940,8 +1948,9 @@ class reference_store {
                          callback_missing_type_ &&callback_missing = {}) const noexcept {
 
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         auto iterator = entries_.upper_bound(std::forward<comparable_type_>(comparable));
 
@@ -2030,8 +2039,9 @@ class reference_store {
                     callback_missing_type_ &&callback_missing = {}) const noexcept {
 
         static_assert(is_safe_callback_for<callback_found_type_, value_t const &>,
-                      "callback_found must be noexcept invocable with value_t const &");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes value_t const & and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         std::size_t visible_index = 0;
         for (auto iterator = entries_.begin(); iterator != entries_.end(); ++iterator) {
@@ -2061,8 +2071,9 @@ class reference_store {
                   callback_missing_type_ &&callback_missing = {}) const noexcept {
 
         static_assert(is_safe_callback_for<callback_found_type_, std::size_t>,
-                      "callback_found must be noexcept invocable with std::size_t");
-        static_assert(is_safe_callback<callback_missing_type_>, "callback_missing must be noexcept invocable");
+                      "callback_found runs in noexcept code, so it takes std::size_t and never throws");
+        static_assert(is_safe_callback<callback_missing_type_>,
+                      "callback_missing runs in noexcept code, so it must never throw");
 
         // `comparable` is read twice below, so it stays an lvalue rather than being forwarded away.
         auto const boundary = entries_.lower_bound(comparable);
@@ -2098,7 +2109,7 @@ class reference_store {
     template <typename callback_type_ = no_op_t>
     status_t for_each(callback_type_ &&callback) const noexcept {
         static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                      "callback must be noexcept invocable with value_t const &");
+                      "the callback runs in noexcept code, so it takes value_t const & and never throws");
 
         for (auto iterator = entries_.begin(); iterator != entries_.end(); ++iterator) {
             if (!visible_now(iterator->committed) || iterator->presence != presence_t::present_k) continue;
@@ -2222,7 +2233,7 @@ class reference_store {
     status_t erase_range(lower_type_ &&lower, upper_type_ &&upper, callback_type_ &&callback = {}) noexcept {
 
         static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                      "callback must be noexcept invocable with value_t const &");
+                      "the callback runs in noexcept code, so it takes value_t const & and never throws");
 
         auto lower_iterator = entries_.lower_bound(std::forward<lower_type_>(lower));
         auto const upper_iterator = entries_.lower_bound(std::forward<upper_type_>(upper));
@@ -2242,7 +2253,7 @@ class reference_store {
     status_t erase_from(lower_type_ &&lower, callback_type_ &&callback = {}) noexcept {
 
         static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                      "callback must be noexcept invocable with value_t const &");
+                      "the callback runs in noexcept code, so it takes value_t const & and never throws");
 
         erase_visible_(entries_.lower_bound(std::forward<lower_type_>(lower)), entries_.end(),
                        std::forward<callback_type_>(callback));
@@ -2261,7 +2272,7 @@ class reference_store {
     status_t erase_up_to(upper_type_ &&upper, callback_type_ &&callback = {}) noexcept {
 
         static_assert(is_safe_callback_for<callback_type_, value_t const &>,
-                      "callback must be noexcept invocable with value_t const &");
+                      "the callback runs in noexcept code, so it takes value_t const & and never throws");
 
         erase_visible_(entries_.begin(), entries_.lower_bound(std::forward<upper_type_>(upper)),
                        std::forward<callback_type_>(callback));

@@ -370,7 +370,8 @@ class partitioned_store {
     template <typename lock_type_>
     class every_part_lock {
         static constexpr bool exclusive_k = std::is_same<lock_type_, unique_lock_t>();
-        static_assert(exclusive_k || std::is_same<lock_type_, shared_lock_t>());
+        static_assert(exclusive_k || std::is_same<lock_type_, shared_lock_t>(),
+                      "a lock is either exclusive or shared, and any other type would take the shared path");
 
         mutexes_t &mutexes_;
 
@@ -1141,7 +1142,7 @@ class partitioned_store {
         {
             static_assert(
                 is_safe_callback_for<callback_type_, identifier_t const &, generation_t, presence_t, value_t const &>,
-                "callback must be noexcept invocable with the key, the stamp, the presence and the value");
+                "the callback runs in noexcept code, so it takes key, stamp, presence and value and never throws");
             walk_control_t control = walk_control_t::resume_k;
             status_t walked = success_k;
             for (std::size_t partition_index = 0; partition_index != partitions_k; ++partition_index) {
@@ -1206,7 +1207,8 @@ class partitioned_store {
         /** The stamp this transaction's last successful commit published under, zero before its
          *  first. */
         generation_t committed_stamp_ {0};
-        static_assert(std::is_nothrow_move_constructible<inner_transaction_t>());
+        static_assert(std::is_nothrow_move_constructible<inner_transaction_t>(),
+                      "moves relocate every partition's transaction inside noexcept code, so they must not throw");
 
         /**
          *  @brief Undoes every staged write in its partition, each under that partition's own lock.

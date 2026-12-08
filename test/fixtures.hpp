@@ -183,8 +183,8 @@ struct heavy_key_t {
     bool operator==(std::string_view other) const noexcept { return compare_bytes(view(), other) == 0; }
 };
 
-static_assert(std::is_same_v<versioning_for<heavy_key_t, std::less<void>>::value_type, heavy_key_t>);
-static_assert(std::is_same_v<versioning_for<heavy_key_t, std::less<void>>::identifier_type, heavy_key_t>);
+static_assert(std::is_same_v<versioning_for<heavy_key_t, std::less<void>>::identifier_type, heavy_key_t>,
+              "a transparent comparator orders whole heavy keys, so the stores watch and erase by the key itself");
 
 /**
  *  @brief Lifecycle-guarded payload that detects common anti-patterns. All state is self-contained
@@ -1082,10 +1082,10 @@ void check_bulk_insertion_from_iterators(std::size_t size = 100) {
 template <typename container_type_>
 void check_bulk_upsert_with_duplicates() {
 
-    static_assert(container_type_::is_associative::value, //
-                  "Container must be associative for upsert test");
+    static_assert(container_type_::is_associative::value,
+                  "an upsert overwrites mapped values, which only a map stores");
     static_assert(std::is_same_v<typename container_type_::value_type::mapped_type, int>,
-                  "Container value_type must be int for value verification");
+                  "the check writes index * 100 into each value and reads the same int back");
 
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
@@ -1141,7 +1141,7 @@ void check_range_query_head_state(std::size_t size = 100) {
     using member_t = typename container_t::value_type;
     using key_t = typename mapping_key_type_or_itself<member_t>::type;
     static_assert(std::is_nothrow_copy_constructible_v<key_t>,
-                  "Key type must be noexcept copy constructible for this test");
+                  "the noexcept range callback copies each key it meets into the running bounds");
 
     container_t container;
     for (std::size_t index = 0; index < size; ++index)

@@ -124,7 +124,8 @@ void check_empty_transaction_commit() {
 
     using container_t = container_type_;
 
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     auto [transaction, status] = container.transaction();
@@ -143,8 +144,10 @@ void check_no_dirty_reads_multi_key() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     // Initial state: keys 1-5 exist
     container_t container;
@@ -187,7 +190,8 @@ void check_new_transaction_sees_nothing_staged() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     auto [first, first_status] = container.transaction();
@@ -222,8 +226,10 @@ void check_committed_immediately_visible() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     auto [first, first_status] = container.transaction();
@@ -270,8 +276,10 @@ void check_multi_key_atomicity_10_keys() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     auto [transaction, transaction_status] = container.transaction();
@@ -333,8 +341,10 @@ void check_rollback_makes_all_invisible() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 1)), success_k); // Initial state
@@ -383,7 +393,8 @@ void check_range_query_sees_atomic_boundaries() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     auto [transaction, status] = container.transaction();
@@ -434,8 +445,10 @@ void check_fractured_read_prevention() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
 
@@ -490,9 +503,12 @@ void check_sequential_updates_never_regress() {
     using member_t = typename container_t::value_type;
     container_t container;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
-    static_assert(std::is_integral<typename member_t::mapped_type>::value, "Mapped type must be integral");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
+    static_assert(std::is_integral<typename member_t::mapped_type>::value,
+                  "the check writes rising integers and watches that no read sees one fall back");
 
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 10)), success_k);
 
@@ -530,8 +546,10 @@ void check_transaction_commits_maintain_order() {
     using member_t = typename container_t::value_type;
     container_t container;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     // T1: value = 100
     auto [first, first_status] = container.transaction();
@@ -577,8 +595,10 @@ void check_concurrent_transactions_on_same_key() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 1)), success_k);
@@ -632,8 +652,10 @@ void check_multi_key_conflict_any_key_fails() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 1)), success_k);
@@ -690,8 +712,10 @@ void check_watch_detects_external_direct_modification() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 1)), success_k);
@@ -731,8 +755,10 @@ void check_disjoint_keys_both_succeed() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     auto [first, first_status] = container.transaction();
@@ -789,8 +815,10 @@ void check_repeated_read_matches_isolation() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 100)), success_k);
@@ -843,7 +871,8 @@ void check_repeated_range_matches_isolation() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     for (std::size_t i = 0; i < 5; ++i) expect_equal(container.upsert(trivial_id_to_member<member_t>(i)), success_k);
@@ -907,8 +936,10 @@ void check_lost_update_matches_isolation() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 0)), success_k);
@@ -970,8 +1001,10 @@ void check_write_skew_matches_isolation() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 1)), success_k);
@@ -1048,8 +1081,10 @@ void check_read_conflict_matches_isolation() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 1)), success_k);
@@ -1097,7 +1132,8 @@ void check_delete_visibility() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1)), success_k);
@@ -1118,8 +1154,10 @@ void check_reset_clears_transaction_state() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1)), success_k);
@@ -1156,8 +1194,10 @@ void check_commit_clears_transaction_state() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1)), success_k);
@@ -1206,8 +1246,10 @@ void check_reused_committer_still_conflicts() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     if constexpr (at_least(container_t::isolation_k, isolation_t::snapshot_k)) {
         container_t container;
@@ -1279,8 +1321,10 @@ void check_watch_detects_staged_invisible_writes() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 100)), success_k);
@@ -1328,8 +1372,10 @@ void check_watch_detects_staged_writes_of_older_generation() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     container_t container;
     expect_equal(container.upsert(trivial_id_to_member<member_t>(1, 100)), success_k);
@@ -1512,8 +1558,10 @@ void check_find_does_not_watch() {
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
-    static_assert(container_t::is_associative::value, "Container must be key-value");
-    static_assert(container_t::is_transactional::value, "Container must be transactional");
+    static_assert(container_t::is_associative::value,
+                  "the suite writes mapped values and reads them back, which only a map stores");
+    static_assert(container_t::is_transactional::value,
+                  "the suite stages its writes in transactions, which only a transactional store opens");
 
     // A plain read records nothing, so the transaction commits over a value it never saw.
     {

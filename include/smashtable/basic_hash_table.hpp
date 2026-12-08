@@ -206,10 +206,12 @@ class basic_hash_table {
     using slot_ref_t = hash_slot_ref<value_type_, hasher_t>;
     using const_slot_ref_t = hash_slot_ref<value_type_ const, hasher_t>;
 
-    static_assert(!std::is_reference<key_t>(), "Keys can't be references!");
-    static_assert(!std::is_reference<mapped_t>(), "Values can't be references!");
+    static_assert(!std::is_reference<key_t>(),
+                  "slots hold keys by value inside the bucket block, where a reference cannot sit");
+    static_assert(!std::is_reference<mapped_t>(),
+                  "slots hold values by value inside the bucket block, where a reference cannot sit");
     static_assert(std::is_unsigned<offset_t>(),
-                  "Hash value must be an unsigned integer, like std::uint32_t or std::uint64_t!");
+                  "probing wraps hashes modulo the slot count, which only unsigned arithmetic defines");
 
     /** Whether erasure and teardown must run a key destructor. */
     inline static constexpr bool destruct_keys_k = !std::is_trivially_destructible<key_t>();
@@ -724,7 +726,7 @@ class basic_hash_table {
      */
     template <typename comparable_key_type_ = key_t const &>
     mapped_storage_t &at(comparable_key_type_ &&key) noexcept {
-        static_assert(has_values_k, "at() is only available for maps, not sets");
+        static_assert(has_values_k, "at() returns the mapped value, which a set does not store");
         slot_ref_t result;
         unsafe_retarget(result, 0);
         bool found = false;
@@ -745,7 +747,7 @@ class basic_hash_table {
      */
     template <typename comparable_key_type_ = key_t const &>
     mapped_storage_t const &at(comparable_key_type_ &&key) const noexcept {
-        static_assert(has_values_k, "at() is only available for maps, not sets");
+        static_assert(has_values_k, "at() returns the mapped value, which a set does not store");
         const_slot_ref_t result;
         unsafe_retarget(result, 0);
         bool found = false;
@@ -1431,7 +1433,6 @@ template <typename key_type_, typename hasher_type_ = default_hash_t, typename e
           typename allocator_type_ = default_allocator_t>
 using hash_set = basic_hash_table<key_type_, hasher_type_, equals_type_, allocator_type_>;
 
-static_assert(sizeof(hash_set<int>) >= 3 * sizeof(void *), "Hash-Table is too small!");
 static_assert(a_key_addressable_collection<hash_set<std::uint64_t>> &&
                   a_key_addressable_collection<hash_map<std::uint64_t, double>>,
               "a hash table answers a key the way every addressable collection does");

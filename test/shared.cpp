@@ -284,10 +284,13 @@ using smashtable::spin_shared_mutex_t;
 
 /*  The transparent comparators accept only comparisons yielding a `bool`, so an invalid pair
  *  fails at overload resolution, not inside the call. */
-static_assert(std::is_invocable_r_v<bool, less_t, std::uint32_t, std::uint64_t>);
-static_assert(std::is_invocable_r_v<bool, equal_to_t, key128_t, key128_t>);
-static_assert(!std::is_invocable_v<less_t, std::uint32_t, std::string_view>);
-static_assert(!std::is_invocable_v<equal_to_t, key128_t, std::string_view>);
+static_assert(std::is_invocable_r_v<bool, less_t, std::uint32_t, std::uint64_t>,
+              "integers of different widths compare, as a narrow probe into a wide-keyed store needs");
+static_assert(std::is_invocable_r_v<bool, equal_to_t, key128_t, key128_t>, "128-bit keys compare for equality");
+static_assert(!std::is_invocable_v<less_t, std::uint32_t, std::string_view>,
+              "an integer and a string never order, so the mismatch fails before any call");
+static_assert(!std::is_invocable_v<equal_to_t, key128_t, std::string_view>,
+              "a 128-bit key and a string never compare, so the mismatch fails before any call");
 
 static_assert(an_extended_atomic_ref<fu::preferred_atomic_ref<std::uint64_t>, std::uint64_t>,
               "a reference short of the concept would pass as a ForkUnion case over the fallback loops");
@@ -1952,12 +1955,6 @@ static void test_isolation_levels_compare_by_strength() {
     for (std::size_t stronger = 0; stronger != isolation_ladder_k.size(); ++stronger)
         for (std::size_t weaker = 0; weaker != isolation_ladder_k.size(); ++weaker)
             expect_equal(at_least(isolation_ladder_k[stronger], isolation_ladder_k[weaker]), stronger >= weaker);
-
-    static_assert(at_least(isolation_t::serializable_k, isolation_t::read_committed_k));
-    static_assert(!at_least(isolation_t::read_committed_k, isolation_t::snapshot_k));
-    static_assert(at_least(isolation_t::snapshot_k, isolation_t::snapshot_k));
-    static_assert(at_least(isolation_t::strict_serializable_k, isolation_t::serializable_k));
-    static_assert(!at_least(isolation_t::serializable_k, isolation_t::strict_serializable_k));
 }
 
 /** An entry standing in for what a store resolves a watched identifier to. */

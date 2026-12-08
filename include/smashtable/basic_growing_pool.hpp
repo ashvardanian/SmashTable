@@ -85,7 +85,7 @@ class basic_growing_pool {
     static_assert(sizeof(handle_t) == 2 * sizeof(index_t), "a handle carries no padding");
 
     static_assert(std::allocator_traits<allocator_t>::propagate_on_container_move_assignment::value,
-                  "basic_growing_pool requires allocators that propagate on move assignment");
+                  "a noexcept move takes over the other's blocks, so their allocator must come along");
     static_assert(std::is_nothrow_default_constructible_v<value_t>,
                   "basic_growing_pool builds every record with its chunk, in noexcept code");
 
