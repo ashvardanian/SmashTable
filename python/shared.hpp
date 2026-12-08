@@ -1139,6 +1139,25 @@ bool value_from_python(PyObject *object, value_mode_t mode, releases_t *releases
  */
 bool key_from_python(PyObject *object, key_ops_t const *ops, key_variant_t &result) noexcept;
 
+/** A type's fully qualified name, as CPython 3.13's @c %T prints it: @c module.qualname,
+ *  but bare in @c builtins and @c __main__. */
+PyObject *type_name_of(PyTypeObject *type) noexcept;
+
+/** A borrowed item of what @c PySequence_Fast returned, which is always a list or a tuple. */
+inline PyObject *fast_item(PyObject *fast, Py_ssize_t index) noexcept {
+    return PyList_Check(fast) ? PyList_GetItem(fast, index) : PyTuple_GetItem(fast, index);
+}
+
+/** A slice's three members, borrowed from the slice, with @c Py_None where one was left out. */
+struct slice_bounds_t {
+    PyObject *start = nullptr;
+    PyObject *stop = nullptr;
+    PyObject *step = nullptr;
+};
+
+/** Reads a slice's members through the stable ABI; false with an exception set if one fails. */
+bool slice_bounds_from_python(PyObject *slice, slice_bounds_t &bounds) noexcept;
+
 /** The bounds a windowed call takes. */
 struct window_bounds_t {
 

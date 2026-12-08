@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(inputs.smoke && '["312", "315t"]' || '["312", "313", "314", "314t", "315", "315t"]') }}
+        python-version: ${{ fromJSON(inputs.smoke && '["312", "315t"]' || '["312", "314t", "315t"]') }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -37,7 +37,7 @@ jobs:
           max_attempts: 3
           retry_wait_seconds: 10
           timeout_minutes: 180
-          command: python -m pip install 'cibuildwheel==4.3.5'
+          command: python -m pip install 'cibuildwheel==4.3.5' abi3audit
       - name: Build Wheels
         uses: nick-fields/retry@v4
         with:
@@ -49,7 +49,10 @@ jobs:
           CIBW_BUILD: cp${{ matrix.python-version }}-*
           CIBW_PLATFORM: linux
           CIBW_ARCHS: x86_64
-          CIBW_MANYLINUX_X86_64_IMAGE: ghcr.io/ashvardanian/fatwheels:manylinux@sha256:f08685bc9e84427752fa4d4a5f8f43470387de56aaa4e0a3d1f41a8f2bf0da2b
+          CIBW_MANYLINUX_X86_64_IMAGE: ghcr.io/ashvardanian/fatwheels:sdk-python@sha256:4fbf4a19dc07a18553d82740c6e31152d0a6807604c82bca8cfb5e57bc696001
+      - name: Audit the Stable ABI
+        if: matrix.python-version == '312'
+        run: abi3audit --strict --report wheelhouse/*abi3*.whl
       - name: Upload Wheels
         uses: actions/upload-artifact@v7
         with:
@@ -64,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(inputs.smoke && '["312", "315t"]' || '["312", "313", "314", "314t", "315", "315t"]') }}
+        python-version: ${{ fromJSON(inputs.smoke && '["312", "315t"]' || '["312", "314t", "315t"]') }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -78,7 +81,7 @@ jobs:
           max_attempts: 3
           retry_wait_seconds: 10
           timeout_minutes: 180
-          command: python -m pip install 'cibuildwheel==4.3.5'
+          command: python -m pip install 'cibuildwheel==4.3.5' abi3audit
       - name: Build Wheels
         uses: nick-fields/retry@v4
         with:
@@ -90,7 +93,10 @@ jobs:
           CIBW_BUILD: cp${{ matrix.python-version }}-*
           CIBW_PLATFORM: linux
           CIBW_ARCHS: aarch64
-          CIBW_MANYLINUX_AARCH64_IMAGE: ghcr.io/ashvardanian/fatwheels:manylinux@sha256:f08685bc9e84427752fa4d4a5f8f43470387de56aaa4e0a3d1f41a8f2bf0da2b
+          CIBW_MANYLINUX_AARCH64_IMAGE: ghcr.io/ashvardanian/fatwheels:sdk-python@sha256:4fbf4a19dc07a18553d82740c6e31152d0a6807604c82bca8cfb5e57bc696001
+      - name: Audit the Stable ABI
+        if: matrix.python-version == '312'
+        run: abi3audit --strict --report wheelhouse/*abi3*.whl
       - name: Upload Wheels
         uses: actions/upload-artifact@v7
         with:
@@ -105,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(inputs.smoke && '["312", "315t"]' || '["312", "313", "314", "314t", "315", "315t"]') }}
+        python-version: ${{ fromJSON(inputs.smoke && '["312", "315t"]' || '["312", "314t", "315t"]') }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -145,7 +151,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(inputs.smoke && '["312", "315t"]' || '["312", "313", "314", "314t", "315", "315t"]') }}
+        python-version: ${{ fromJSON(inputs.smoke && '["312", "315t"]' || '["312", "314t", "315t"]') }}
         architecture: [AMD64, x86, ARM64]
     steps:
       - name: Checkout Repository

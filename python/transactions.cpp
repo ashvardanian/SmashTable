@@ -22,6 +22,8 @@
  *  groups sharing containers acquire their partition locks in the same sequence and cannot deadlock
  *  on each other. The views handed back to Python stay in the caller's argument order regardless.
  */
+#include <Python.h> // First, as CPython's headers must precede the standard ones
+
 #include <algorithm> // `std::sort`
 
 #include "shared.hpp"
@@ -96,7 +98,7 @@ static void View_dealloc(PyObject *self) noexcept {
     PyObject_GC_UnTrack(self);
     Py_CLEAR(view->owner);
     PyTypeObject *type = Py_TYPE(self);
-    type->tp_free(self);
+    PyObject_GC_Del(self);
     Py_DECREF(type);
 }
 
@@ -160,18 +162,19 @@ static int view_delete_slice(PyObject *self, PyObject *slice) noexcept {
     participant_t *part = part_of_or_raise(view, state);
     if (!part) return -1;
 
-    auto const *bounds = reinterpret_cast<PySliceObject *>(slice);
-    if (bounds->step != Py_None) {
+    slice_bounds_t bounds;
+    if (!slice_bounds_from_python(slice, bounds)) return -1;
+    if (bounds.step != Py_None) {
         PyErr_SetString(PyExc_ValueError, "a step has no meaning over a range of keys");
         return -1;
     }
 
     key_variant_t lower;
     key_variant_t upper;
-    bool const has_lower = bounds->start != Py_None;
-    bool const has_upper = bounds->stop != Py_None;
-    if (has_lower && !key_from_python(bounds->start, part->ops, lower)) return -1;
-    if (has_upper && !key_from_python(bounds->stop, part->ops, upper)) return -1;
+    bool const has_lower = bounds.start != Py_None;
+    bool const has_upper = bounds.stop != Py_None;
+    if (has_lower && !key_from_python(bounds.start, part->ops, lower)) return -1;
+    if (has_upper && !key_from_python(bounds.stop, part->ops, upper)) return -1;
 
     status_t status = success_k;
     if (run_over_participant(view, state, [&](participant_t &part) noexcept {
@@ -409,9 +412,9 @@ static PyObject *View_update(PyObject *self, PyObject *other) noexcept {
     Py_DECREF(pairs);
     if (!fast) return nullptr;
 
-    Py_ssize_t const total = PySequence_Fast_GET_SIZE(fast);
+    Py_ssize_t const total = PySequence_Size(fast);
     for (Py_ssize_t index = 0; index != total; ++index) {
-        PyObject *pair = PySequence_Fast_GET_ITEM(fast, index);
+        PyObject *pair = fast_item(fast, index);
         // Read as a sequence rather than parsed as a tuple, so a list pair is accepted as `dict`
         // accepts it instead of answering `SystemError`.
         PyObject *unpacked = PySequence_Fast(pair, "update() needs a mapping or an iterable of pairs");
@@ -419,15 +422,14 @@ static PyObject *View_update(PyObject *self, PyObject *other) noexcept {
             Py_DECREF(fast);
             return nullptr;
         }
-        if (PySequence_Fast_GET_SIZE(unpacked) != 2) {
+        if (PySequence_Size(unpacked) != 2) {
             PyErr_Format(PyExc_ValueError, "update() needs pairs, got a sequence of length %zd",
-                         PySequence_Fast_GET_SIZE(unpacked));
+                         PySequence_Size(unpacked));
             Py_DECREF(unpacked);
             Py_DECREF(fast);
             return nullptr;
         }
-        int const assigned =
-            View_assign_subscript(self, PySequence_Fast_GET_ITEM(unpacked, 0), PySequence_Fast_GET_ITEM(unpacked, 1));
+        int const assigned = View_assign_subscript(self, fast_item(unpacked, 0), fast_item(unpacked, 1));
         Py_DECREF(unpacked);
         if (assigned != 0) {
             Py_DECREF(fast);
@@ -535,7 +537,7 @@ static void Transaction_dealloc(PyObject *self) noexcept {
     Py_CLEAR(group->views);
     Py_CLEAR(group->containers);
     PyTypeObject *type = Py_TYPE(self);
-    type->tp_free(self);
+    PyObject_GC_Del(self);
     Py_DECREF(type);
 }
 
@@ -901,19 +903,21 @@ PyType_Spec transaction_spec = {
 
 PyObject *make_transaction(module_state_t *state, PyObject *containers) noexcept {
     // Both entry points hand over at least one container, so an empty group cannot arrive here.
-    Py_ssize_t const count = PyTuple_GET_SIZE(containers);
+    Py_ssize_t const count = PyTuple_Size(containers);
 
     // Every participant must be a store, and no container may appear twice - two participants over
     // one store would each believe they owned its staged state.
     for (Py_ssize_t index = 0; index != count; ++index) {
-        PyObject *candidate = PyTuple_GET_ITEM(containers, index);
+        PyObject *candidate = PyTuple_GetItem(containers, index);
         if (!is_container(state, candidate)) {
-            PyErr_Format(PyExc_TypeError, "transaction() takes a SmashTable container, not %s",
-                         Py_TYPE(candidate)->tp_name);
+            PyObject *type_name = type_name_of(Py_TYPE(candidate));
+            if (type_name)
+                PyErr_Format(PyExc_TypeError, "transaction() takes a SmashTable container, not %U", type_name);
+            Py_XDECREF(type_name);
             return nullptr;
         }
         for (Py_ssize_t earlier = 0; earlier != index; ++earlier)
-            if (PyTuple_GET_ITEM(containers, earlier) == candidate) {
+            if (PyTuple_GetItem(containers, earlier) == candidate) {
                 PyErr_SetString(PyExc_ValueError, "transaction() cannot take the same container twice");
                 return nullptr;
             }
@@ -928,8 +932,8 @@ PyObject *make_transaction(module_state_t *state, PyObject *containers) noexcept
     for (Py_ssize_t index = 0; index != count; ++index) [[maybe_unused]]
         auto appended = order.push_back(assume_reserved, Py_ssize_t {index});
     std::sort(order.begin(), order.end(), [&](Py_ssize_t left, Py_ssize_t right) noexcept {
-        auto const *first = object_as<container_object_t>(PyTuple_GET_ITEM(containers, left));
-        auto const *second = object_as<container_object_t>(PyTuple_GET_ITEM(containers, right));
+        auto const *first = object_as<container_object_t>(PyTuple_GetItem(containers, left));
+        auto const *second = object_as<container_object_t>(PyTuple_GetItem(containers, right));
         return first->ordinal < second->ordinal;
     });
 
@@ -953,7 +957,7 @@ PyObject *make_transaction(module_state_t *state, PyObject *containers) noexcept
     }
 
     for (Py_ssize_t position = 0; position != count; ++position) {
-        PyObject *container = PyTuple_GET_ITEM(containers, order[static_cast<std::size_t>(position)]);
+        PyObject *container = PyTuple_GetItem(containers, order[static_cast<std::size_t>(position)]);
         auto const *header = object_as<container_object_t>(container);
         auto const [transaction, status] = header->store_ops->transaction_make(header->store);
         if (failed(status)) {
@@ -985,7 +989,7 @@ PyObject *make_transaction(module_state_t *state, PyObject *containers) noexcept
         view->owner = Py_NewRef(reinterpret_cast<PyObject *>(group));
         view->index = static_cast<std::size_t>(position);
         PyObject_GC_Track(view);
-        PyTuple_SET_ITEM(views, index, reinterpret_cast<PyObject *>(view));
+        PyTuple_SetItem(views, index, reinterpret_cast<PyObject *>(view));
     }
     group->views = views;
     PyObject_GC_Track(group);

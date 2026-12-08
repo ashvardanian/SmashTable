@@ -17,12 +17,12 @@ namespace ashvardanian::smashtable::python {
 module_state_t *state_of(PyObject *module) noexcept { return static_cast<module_state_t *>(PyModule_GetState(module)); }
 
 module_state_t *state_of_heap_type(PyTypeObject *type) noexcept {
-    PyObject *module = PyType_GetModuleByDef(type, smashtable_module_def());
+    PyObject *module = PyType_GetModule(type);
     return module ? state_of(module) : nullptr;
 }
 
 module_state_t *state_of_type(PyObject *self) noexcept {
-    PyObject *module = PyType_GetModuleByDef(Py_TYPE(self), smashtable_module_def());
+    PyObject *module = PyType_GetModule(Py_TYPE(self));
     return module ? state_of(module) : nullptr;
 }
 
@@ -60,7 +60,7 @@ static PyObject *module_transaction(PyObject *module, PyObject *const *args, Py_
 
     PyObject *containers = PyTuple_New(count);
     if (!containers) return nullptr;
-    for (Py_ssize_t index = 0; index != count; ++index) PyTuple_SET_ITEM(containers, index, Py_NewRef(args[index]));
+    for (Py_ssize_t index = 0; index != count; ++index) PyTuple_SetItem(containers, index, Py_NewRef(args[index]));
     PyObject *group = make_transaction(state, containers);
     Py_DECREF(containers);
     return group;
@@ -251,7 +251,7 @@ static int module_clear(PyObject *module) noexcept {
 static PyModuleDef_Slot module_slots[] = {
     {Py_mod_exec, reinterpret_cast<void *>(module_exec)},
     {Py_mod_multiple_interpreters, Py_MOD_PER_INTERPRETER_GIL_SUPPORTED},
-#if defined(Py_mod_gil) // ? Only 3.13 and later know about the GIL slot
+#if !defined(Py_LIMITED_API) && defined(Py_mod_gil) // ? Only 3.13 and later know about the GIL slot
     {Py_mod_gil, Py_MOD_GIL_NOT_USED},
 #endif
     {0, nullptr},

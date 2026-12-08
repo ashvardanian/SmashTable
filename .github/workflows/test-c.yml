@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     # The image's only system GCC is 15, so Clang 22 takes its libstdc++ unless told to use libc++.
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     strategy:
       fail-fast: false
       matrix:
@@ -53,7 +53,7 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     env:
       CC: gcc-16.2
       CXX: g++-16.2
@@ -82,12 +82,42 @@ jobs:
       - name: Run the Example
         run: ./build_release/smashtable_example
 
+  # The floors a consumer may hold us to: GCC 15's libstdc++, and libc++ 22 without exceptions.
+  test_odd_build:
+    name: Test Odd Build with ${{ matrix.name }}
+    needs: test_headers
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: GCC 15, cc: gcc-15, cxx: g++-15, flags: "" }
+          - {
+              name: Clang 22 and libc++ 22 without Exceptions,
+              cc: clang-22,
+              cxx: clang++-22,
+              flags: -stdlib=libc++ -fno-exceptions,
+            }
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+      - name: Configure, Build and Test
+        run: |
+          cmake --preset release -B build_odd -D "CMAKE_CXX_FLAGS=${{ matrix.flags }}"
+          cmake --build build_odd --parallel 2
+          ctest --test-dir build_odd --output-on-failure
+
   test_ubuntu_clang:
     name: Test on Ubuntu with Clang 23
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -118,7 +148,7 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -152,7 +182,7 @@ jobs:
     timeout-minutes: 20
     # TSan turns ASLR off for itself, which the container's default seccomp profile refuses.
     container:
-      image: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+      image: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
       options: --security-opt seccomp=unconfined
     # GCC 15: Clang's static TSan runtime defines the aligned `operator delete` that `test/shared.cpp` replaces.
     env:
@@ -191,7 +221,7 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    container: ghcr.io/ashvardanian/fatwheels:gpu@sha256:ff4feb361f90aeb7cd19a2718e4788bb2cbbf73764e10d2072b1fd784aa350dd
+    container: ghcr.io/ashvardanian/fatwheels:core-gpu@sha256:e2dba98e1e3c733aa05add16103ba9cc8ae97b63991d502bc4b87cff9232d693
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -215,7 +245,7 @@ jobs:
     needs: test_headers
     runs-on: ${{ contains(fromJSON('["grace_hopper", "vera_rubin"]'), matrix.preset) && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 30
-    container: ghcr.io/ashvardanian/fatwheels:gpu@sha256:ff4feb361f90aeb7cd19a2718e4788bb2cbbf73764e10d2072b1fd784aa350dd
+    container: ghcr.io/ashvardanian/fatwheels:core-gpu@sha256:e2dba98e1e3c733aa05add16103ba9cc8ae97b63991d502bc4b87cff9232d693
     strategy:
       fail-fast: false
       matrix:
@@ -233,7 +263,7 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     # The i386 ABI buys a pointer and a `std::size_t` half the assumed width, and a 64-bit integer
     # aligned to 4 rather than 8, which is what `atomic_ref` needs and cannot get here.
     # GCC 15: Clang lowers i686's 8-byte atomics to libatomic calls, which nothing links.
@@ -298,6 +328,7 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    container: ghcr.io/ashvardanian/fatwheels:sdk-android@sha256:6bc194f0d4fc0d4cb5ec274ad01b8125dce91c290086f8794b039e27c954779b
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -312,6 +343,7 @@ jobs:
     needs: test_headers
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    container: ghcr.io/ashvardanian/fatwheels:sdk-wasm@sha256:1cc2261b3d63f3a16beb3d569e8ed7e96eaeef5ec0e262aaaf0606d77285d721
     strategy:
       fail-fast: false
       matrix:
@@ -319,8 +351,6 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      - name: Install Emscripten
-        uses: mymindstorm/setup-emsdk@v16
       - name: Build
         run: |
           cmake --preset ${{ matrix.preset }}
@@ -329,11 +359,10 @@ jobs:
   verify_models:
     name: Check Promela Models and GenMC Clients
     runs-on: ubuntu-26.04
-    container: ghcr.io/ashvardanian/fatwheels:verify@sha256:0b01113c29c05c399ab4366a0e7f656002597959ee8c30f6ebcd51da39a96326
+    container: ghcr.io/ashvardanian/fatwheels:core-verify@sha256:02df3e0ac8523be3af2b5068deb1b2b2c983cd1ddac450a0a7606079d7113265
     timeout-minutes: 30
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
       - name: Check Models and Clients
         run: verification/check.sh
-

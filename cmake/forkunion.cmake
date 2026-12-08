@@ -9,4 +9,8 @@ FetchContent_Declare(
     GIT_TAG 32875b51beffda631acbe4ea24486d01fb4526f3 # 4.0.0-rc.1
     EXCLUDE_FROM_ALL SYSTEM
 )
+# The suites call ForkUnion's waiters, so a build for one CPU tunes them for it too.
+if (NOT SMASHTABLE_MARCH MATCHES "^(serial|v128|v128relaxed)?$")
+    set(FORKUNION_MARCH "${SMASHTABLE_MARCH}")
+endif ()
 FetchContent_MakeAvailable(forkunion)

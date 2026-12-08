@@ -14,13 +14,13 @@
  *  container goes through it.
  */
 
+#include "shared.hpp" // First, as CPython's headers must precede the standard ones
+
 #include <cassert>
 
 #include <functional>
 #include <limits>
 #include <string_view>
-
-#include "shared.hpp"
 
 namespace ashvardanian::smashtable::python {
 
@@ -216,8 +216,11 @@ bool value_from_python(PyObject *object, value_mode_t mode, releases_t *releases
         result = value_variant_t {object_t {object, releases}};
         return true;
     }
-    PyErr_Format(PyExc_TypeError, "unsupported value type: %s; build the store with value='object' to store it",
-                 Py_TYPE(object)->tp_name);
+    PyObject *type_name = type_name_of(Py_TYPE(object));
+    if (!type_name) return false;
+    PyErr_Format(PyExc_TypeError, "unsupported value type: %U; build the store with value='object' to store it",
+                 type_name);
+    Py_DECREF(type_name);
     return false;
 }
 
@@ -227,13 +230,42 @@ bool value_from_python(PyObject *object, value_mode_t mode, releases_t *releases
 
 /** Names the offending type in a way that points at the fix rather than just the refusal. */
 static void raise_wrong_key_type(PyObject *object, key_ops_t const *ops) noexcept {
-    if (PyBool_Check(object) || PyFloat_Check(object)) {
-        PyErr_Format(PyExc_TypeError, "%s is not a valid key; this store takes %s keys, and %s may only be a value",
-                     Py_TYPE(object)->tp_name, ops->name, Py_TYPE(object)->tp_name);
-        return;
+    PyObject *type_name = type_name_of(Py_TYPE(object));
+    if (!type_name) return;
+    if (PyBool_Check(object) || PyFloat_Check(object))
+        PyErr_Format(PyExc_TypeError, "%U is not a valid key; this store takes %s keys, and %U may only be a value",
+                     type_name, ops->name, type_name);
+    else PyErr_Format(PyExc_TypeError, "%U is not a valid key; this store takes %s keys", type_name, ops->name);
+    Py_DECREF(type_name);
+}
+
+PyObject *type_name_of(PyTypeObject *type) noexcept {
+    PyObject *qualname = PyType_GetQualName(type);
+    if (!qualname) return nullptr;
+    PyObject *module = PyObject_GetAttrString(reinterpret_cast<PyObject *>(type), "__module__");
+    if (!module) PyErr_Clear();
+    if (!module || !PyUnicode_Check(module) || PyUnicode_CompareWithASCIIString(module, "builtins") == 0 ||
+        PyUnicode_CompareWithASCIIString(module, "__main__") == 0) {
+        Py_XDECREF(module);
+        return qualname;
     }
-    PyErr_Format(PyExc_TypeError, "%s is not a valid key; this store takes %s keys", Py_TYPE(object)->tp_name,
-                 ops->name);
+    PyObject *name = PyUnicode_FromFormat("%U.%U", module, qualname);
+    Py_DECREF(module);
+    Py_DECREF(qualname);
+    return name;
+}
+
+bool slice_bounds_from_python(PyObject *slice, slice_bounds_t &bounds) noexcept {
+    PyObject *start = PyObject_GetAttrString(slice, "start");
+    PyObject *stop = start ? PyObject_GetAttrString(slice, "stop") : nullptr;
+    PyObject *step = stop ? PyObject_GetAttrString(slice, "step") : nullptr;
+    // The slice holds its own references to its members, so the lookups' ones can go at once.
+    Py_XDECREF(start);
+    Py_XDECREF(stop);
+    Py_XDECREF(step);
+    if (!step) return false;
+    bounds = {start, stop, step};
+    return true;
 }
 
 bool key_from_python(PyObject *object, key_ops_t const *ops, key_variant_t &result) noexcept {
@@ -361,7 +393,7 @@ PyObject *entries_to_python(basic_vector<entry_t> const &collected, cursor_yield
             Py_DECREF(listed);
             return nullptr;
         }
-        PyList_SET_ITEM(listed, static_cast<Py_ssize_t>(index), element);
+        PyList_SetItem(listed, static_cast<Py_ssize_t>(index), element);
     }
     return listed;
 }
@@ -648,9 +680,9 @@ bool window_from_python(char const *called, PyObject *const *args, Py_ssize_t co
     bounds = {count > 0 ? args[0] : nullptr, count > 1 ? args[1] : nullptr};
     if (!keywords) return true;
 
-    Py_ssize_t const named = PyTuple_GET_SIZE(keywords);
+    Py_ssize_t const named = PyTuple_Size(keywords);
     for (Py_ssize_t index = 0; index != named; ++index) {
-        PyObject *name = PyTuple_GET_ITEM(keywords, index);
+        PyObject *name = PyTuple_GetItem(keywords, index);
         PyObject *value = args[count + index];
         if (PyUnicode_CompareWithASCIIString(name, "start") == 0) {
             if (bounds.start) {

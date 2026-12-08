@@ -13,7 +13,8 @@
  *  refused, iteration never raises on mutation, and @c popitem removes the smallest pair rather
  *  than the most recent.
  */
-#include <cstring> // `std::strrchr`
+
+#include <Python.h> // First, as CPython's headers must precede the standard ones
 
 #include <memory> // `std::construct_at`, `std::destroy_at`
 
@@ -39,7 +40,7 @@ store_ops_t const *store_ops_for(core_t core, isolation_choice_t isolation, shar
 
 PyObject *container_of(module_state_t *state, PyTypeObject *type, key_ops_t const *ops, store_ops_t const *store_ops,
                        value_mode_t mode) noexcept {
-    auto *self = object_as<container_object_t>(type->tp_alloc(type, 0));
+    auto *self = object_as<container_object_t>(PyType_GenericAlloc(type, 0));
     if (!self) return nullptr;
     // `tp_alloc` hands back zeroed storage, which is not the same as a constructed member.
     std::construct_at(&self->releases);
@@ -112,6 +113,9 @@ static bool sharing_from_python(PyObject *specification, sharing_choice_t &choic
     return false;
 }
 
+/** The class name without the module prefix, which every message and repr leads with. */
+static char const *class_name_of(PyTypeObject *type) noexcept;
+
 /**
  *  @brief The shared constructor body, which every class reaches with its own core and shape.
  *
@@ -120,8 +124,8 @@ static bool sharing_from_python(PyObject *specification, sharing_choice_t &choic
  */
 static PyObject *container_new(PyTypeObject *type, PyObject *args, PyObject *keywords, core_t core,
                                associativity_t associativity) noexcept {
-    char const *class_name = type->tp_name;
-    if (args && PyTuple_GET_SIZE(args) != 0) {
+    char const *class_name = class_name_of(type);
+    if (args && PyTuple_Size(args) != 0) {
         PyErr_Format(PyExc_TypeError, "%s() takes no positional arguments", class_name);
         return nullptr;
     }
@@ -200,7 +204,7 @@ static void container_dealloc(PyObject *self) noexcept {
     // `destroy` has already released what it collected.
     std::destroy_at(&container->releases);
     PyTypeObject *type = Py_TYPE(self);
-    type->tp_free(self);
+    PyObject_GC_Del(self);
     Py_DECREF(type); // Heap types are reference-counted by their instances
 }
 
@@ -316,9 +320,6 @@ static PyObject *Map_get(PyObject *self, PyObject *const *args, Py_ssize_t count
 
 #pragma region Writing
 
-/** The class name without the module prefix, which every message and repr leads with. */
-static char const *class_name_of(PyObject *self) noexcept;
-
 /**
  *  @brief Erases a half-open window named by a slice, with either end optional.
  *
@@ -332,20 +333,19 @@ static int container_delete_slice(PyObject *self, PyObject *slice) noexcept {
     module_state_t *state = state_of_type(self);
     if (!state) return -1;
 
-    // A slice always carries all three members, with `None` where one was left out, so they are read
-    // straight off the object rather than through an attribute lookup that could fail.
-    auto const *bounds = reinterpret_cast<PySliceObject *>(slice);
-    if (bounds->step != Py_None) {
+    slice_bounds_t bounds;
+    if (!slice_bounds_from_python(slice, bounds)) return -1;
+    if (bounds.step != Py_None) {
         PyErr_SetString(PyExc_ValueError, "a step has no meaning over a range of keys");
         return -1;
     }
 
     key_variant_t lower;
     key_variant_t upper;
-    bool const has_lower = bounds->start != Py_None;
-    bool const has_upper = bounds->stop != Py_None;
-    if (has_lower && !key_from_python(bounds->start, container->ops, lower)) return -1;
-    if (has_upper && !key_from_python(bounds->stop, container->ops, upper)) return -1;
+    bool const has_lower = bounds.start != Py_None;
+    bool const has_upper = bounds.stop != Py_None;
+    if (has_lower && !key_from_python(bounds.start, container->ops, lower)) return -1;
+    if (has_upper && !key_from_python(bounds.stop, container->ops, upper)) return -1;
 
     status_t status = success_k;
     run_over_values(container->mode, [&]() noexcept {
@@ -364,7 +364,7 @@ static int Map_assign_subscript(PyObject *self, PyObject *key, PyObject *value) 
     // container has no window to name, and says so rather than reaching a slot its core left null.
     if (PySlice_Check(key)) {
         if (!container->store_ops->erase_range) {
-            PyErr_Format(PyExc_TypeError, "%s has no ordering, so it cannot be sliced", class_name_of(self));
+            PyErr_Format(PyExc_TypeError, "%s has no ordering, so it cannot be sliced", class_name_of(Py_TYPE(self)));
             return -1;
         }
         if (value) {
@@ -574,7 +574,7 @@ static PyObject *Map_update(PyObject *self, PyObject *other) noexcept {
     // Converted in full before anything is written, so the store sees one batch and a bad pair
     // half-way through leaves the store untouched rather than half-updated. This is marshalling,
     // not a workaround: turning Python objects into stored ones is the binding's own job.
-    Py_ssize_t const total = PySequence_Fast_GET_SIZE(fast);
+    Py_ssize_t const total = PySequence_Size(fast);
     auto [staged, staged_status] = basic_vector<entry_t>::make(static_cast<std::size_t>(total));
     if (failed(staged_status)) {
         Py_DECREF(fast);
@@ -583,15 +583,15 @@ static PyObject *Map_update(PyObject *self, PyObject *other) noexcept {
     }
 
     for (Py_ssize_t index = 0; index != total; ++index) {
-        PyObject *pair = PySequence_Fast_GET_ITEM(fast, index);
+        PyObject *pair = fast_item(fast, index);
         PyObject *unpacked = PySequence_Fast(pair, "update() needs a mapping or an iterable of pairs");
         if (!unpacked) {
             Py_DECREF(fast);
             return nullptr;
         }
-        if (PySequence_Fast_GET_SIZE(unpacked) != 2) {
+        if (PySequence_Size(unpacked) != 2) {
             PyErr_Format(PyExc_ValueError, "update() needs pairs, got a sequence of length %zd",
-                         PySequence_Fast_GET_SIZE(unpacked));
+                         PySequence_Size(unpacked));
             Py_DECREF(unpacked);
             Py_DECREF(fast);
             return nullptr;
@@ -599,9 +599,8 @@ static PyObject *Map_update(PyObject *self, PyObject *other) noexcept {
 
         key_variant_t key;
         value_variant_t value;
-        bool const read =
-            key_from_python(PySequence_Fast_GET_ITEM(unpacked, 0), container->ops, key) &&
-            value_from_python(PySequence_Fast_GET_ITEM(unpacked, 1), container->mode, &container->releases, value);
+        bool const read = key_from_python(fast_item(unpacked, 0), container->ops, key) &&
+                          value_from_python(fast_item(unpacked, 1), container->mode, &container->releases, value);
         Py_DECREF(unpacked);
         if (!read) {
             Py_DECREF(fast);
@@ -762,7 +761,7 @@ static PyObject *Set_update(PyObject *self, PyObject *other) noexcept {
 
     PyObject *fast = PySequence_Fast(other, "update() needs an iterable of members");
     if (!fast) return nullptr;
-    Py_ssize_t const total = PySequence_Fast_GET_SIZE(fast);
+    Py_ssize_t const total = PySequence_Size(fast);
 
     // Converted in full first, so a member the store cannot hold leaves it untouched rather than
     // partly grown. Marshalling Python objects into stored ones is the binding's own work.
@@ -774,7 +773,7 @@ static PyObject *Set_update(PyObject *self, PyObject *other) noexcept {
     }
     for (Py_ssize_t index = 0; index != total; ++index) {
         key_variant_t member;
-        if (!key_from_python(PySequence_Fast_GET_ITEM(fast, index), container->ops, member)) {
+        if (!key_from_python(fast_item(fast, index), container->ops, member)) {
             Py_DECREF(fast);
             return nullptr;
         }
@@ -1085,10 +1084,12 @@ static PyObject *Set_scan(PyObject *self, PyObject *const *args, Py_ssize_t coun
 /** How many elements @c repr spells out before eliding, so a huge container still prints. */
 static constexpr Py_ssize_t repr_limit_k = 64;
 
-static char const *class_name_of(PyObject *self) noexcept {
-    char const *qualified = Py_TYPE(self)->tp_name;
-    char const *dot = std::strrchr(qualified, '.');
-    return dot ? dot + 1 : qualified;
+static char const *class_name_of(PyTypeObject *type) noexcept {
+    PyObject *name = PyType_GetName(type);
+    if (!name) return "?";
+    char const *spelled = PyUnicode_AsUTF8AndSize(name, nullptr);
+    Py_DECREF(name); // A heap type owns its name, so the spelling outlives this reference
+    return spelled ? spelled : "?";
 }
 
 /**
@@ -1116,7 +1117,7 @@ static PyObject *container_repr_contents(PyObject *self, cursor_yields_t yields)
     while ((element = PyIter_Next(cursor)) != nullptr) {
         PyObject *rendered =
             yields == cursor_yields_t::items_k
-                ? PyUnicode_FromFormat("%R: %R", PyTuple_GET_ITEM(element, 0), PyTuple_GET_ITEM(element, 1))
+                ? PyUnicode_FromFormat("%R: %R", PyTuple_GetItem(element, 0), PyTuple_GetItem(element, 1))
                 : PyUnicode_FromFormat("%R", element);
         Py_DECREF(element);
         if (!rendered || PyList_Append(parts, rendered) != 0) {
@@ -1141,9 +1142,9 @@ static PyObject *container_repr_contents(PyObject *self, cursor_yields_t yields)
 
     PyObject *result =
         total > repr_limit_k
-            ? PyUnicode_FromFormat("%s(key='%s', {%U, ... +%zd more})", class_name_of(self), container->ops->name, body,
-                                   total - repr_limit_k)
-            : PyUnicode_FromFormat("%s(key='%s', {%U})", class_name_of(self), container->ops->name, body);
+            ? PyUnicode_FromFormat("%s(key='%s', {%U, ... +%zd more})", class_name_of(Py_TYPE(self)),
+                                   container->ops->name, body, total - repr_limit_k)
+            : PyUnicode_FromFormat("%s(key='%s', {%U})", class_name_of(Py_TYPE(self)), container->ops->name, body);
     Py_DECREF(body);
     return result;
 }
@@ -1169,7 +1170,7 @@ static PyObject *Set_repr(PyObject *self) noexcept { return container_repr(self,
  */
 static PyObject *Unordered_repr(PyObject *self) noexcept {
     auto const *container = object_as<container_object_t>(self);
-    return PyUnicode_FromFormat("%s(key='%s', %zd entries)", class_name_of(self), container->ops->name,
+    return PyUnicode_FromFormat("%s(key='%s', %zd entries)", class_name_of(Py_TYPE(self)), container->ops->name,
                                 container_length(self));
 }
 

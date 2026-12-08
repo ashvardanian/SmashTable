@@ -30,6 +30,7 @@ build.targets = ["smashtable_python"]
 build-dir = "build_python/{wheel_tag}"
 install.components = ["smashtable_python"]
 wheel.packages = []
+wheel.py-api = "cp312"
 
 [tool.scikit-build.cmake.define]
 SMASHTABLE_BUILD_PYTHON = "ON"
@@ -63,6 +64,8 @@ markers = [
 ]
 
 [tool.cibuildwheel]
+# One stable-ABI wheel serves every GIL interpreter; free-threaded ones keep their own.
+build = ["cp312-*", "cp314t-*", "cp315t-*"]
 test-command = "python -X faulthandler -m pytest -x {project}/test"
 test-groups = ["test"]
 

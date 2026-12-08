@@ -1,7 +1,7 @@
 # SmashTable's own checks, behind the settings the shared checks read.
 
 settings(
-    shared_sha256 = "0c784effea3787127e1567be5c163908f4d364a1062e715474497a66202ec2f8",
+    shared_sha256 = "8f4765957af047a6b7987c958eff67ad3dcfa66a11bbe24cf9a2ad84073027c5",
     project_name = "SmashTable",
     project_namespace = "ashvardanian::smashtable",
     project_include_prefix = "smashtable",
@@ -25,7 +25,7 @@ settings(
     std_collections_baseline_paths = ["include/smashtable/reference_store.hpp"],
     # Uppercase non-cache CMake names this project publishes, and the third-party and toolchain inputs it sets.
     cmake_published_variables = [],
-    cmake_third_party_variables = ["ARMV7_TOOLCHAIN_PATH", "ARMV7_TRIPLE", "ARMV7_COMPILER_SUFFIX", "ARMV7_SYSROOT", "ARMV7_QEMU_LD_PREFIX", "ARMV7_QEMU_CPU"],
+    cmake_third_party_variables = ["ARMV7_QEMU_CPU", "EMSCRIPTEN_SYSTEM_PROCESSOR"],
     codegen_macro_prefix = "",
     # Its macro prefix, the headers that alone read the operating-system predefines, and the predefines beyond
     # the operating systems that its identity also answers.

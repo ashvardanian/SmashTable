@@ -12,6 +12,8 @@
 #   -D SMASHTABLE_INSTALL=<ON|OFF>                      (default: ON as the main project, else OFF)
 #   -D SMASHTABLE_WERROR=<ON|OFF>                       (default: OFF)
 #   -D SMASHTABLE_BUILD_SANITIZERS=<off|address|thread> (default: off, address also arms UndefinedBehaviorSanitizer)
+#   -D SMASHTABLE_MARCH=<v128|v128relaxed|native|cpu>   (default: empty, the target's floor; `cpu` names a CPU or an
+#                                                       ISA level)
 #   -D SMASHTABLE_CUDA_ARCH=<code>                      (default: empty for no CUDA test, `all` for the release set,
 #                                                       `native`, or one code like `100f`)
 #   -D SMASHTABLE_BUILD_BENCH=<ON|OFF>                  (default: OFF; CTest never runs the benchmarks)
@@ -58,6 +60,23 @@ project(
     DESCRIPTION "Transactions across Associative Containers"
     HOMEPAGE_URL "https://github.com/ashvardanian/SmashTable"
 )
+
+# The floors are the newest GCC and Clang an Ubuntu LTS packages; the Android NDK pins a Clang of its own.
+foreach (language_ C CXX)
+    set(compiler_ "${CMAKE_${language_}_COMPILER_ID}")
+    set(version_ "${CMAKE_${language_}_COMPILER_VERSION}")
+    if (compiler_ STREQUAL "GNU" AND version_ VERSION_LESS 15)
+        message(FATAL_ERROR "${language_} needs GCC 15 or newer, not ${version_}")
+    elseif (
+        compiler_ STREQUAL "Clang"
+        AND NOT ANDROID
+        AND version_ VERSION_LESS 22
+    )
+        message(FATAL_ERROR "${language_} needs Clang 22 or newer, not ${version_}")
+    elseif (compiler_ STREQUAL "MSVC" AND MSVC_VERSION VERSION_LESS 1950)
+        message(FATAL_ERROR "${language_} needs Visual Studio 2026 or newer, not MSVC ${version_}")
+    endif ()
+endforeach ()
 
 # Only steer global state when we own the build; a consumer's standard and output paths are theirs.
 if (PROJECT_IS_TOP_LEVEL)
@@ -173,11 +192,16 @@ endif ()
 
 # The `smashtable` extension module, installed at the wheel's root beside its stub and typing marker.
 if (SMASHTABLE_BUILD_PYTHON)
-    find_package(Python 3.12 REQUIRED COMPONENTS Interpreter Development.Module)
+    # scikit-build-core names the stable-ABI component for GIL interpreters and leaves it empty for free-threaded ones.
+    find_package(Python 3.12 REQUIRED COMPONENTS Interpreter Development.Module ${SKBUILD_SABI_COMPONENT})
+    if (SKBUILD_SABI_VERSION)
+        set(smashtable_python_sabi_ USE_SABI ${SKBUILD_SABI_VERSION})
+    endif ()
     python_add_library(
         smashtable_python
         MODULE
         WITH_SOABI
+        ${smashtable_python_sabi_}
         python/module.cpp
         python/container.cpp
         python/shared.cpp

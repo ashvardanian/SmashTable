@@ -33,8 +33,7 @@
       "name": "check",
       "inherits": "base",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O0 -g0 -DNDEBUG"
+        "CMAKE_BUILD_TYPE": "Check"
       },
       "displayName": "Warnings as errors"
     },
@@ -109,35 +108,27 @@
       "name": "wasm32_emscripten",
       "inherits": "base",
       "displayName": "WebAssembly through Emscripten, one thread, compile only",
-      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
-      "cacheVariables": { "EMSCRIPTEN_SYSTEM_PROCESSOR": "wasm32" }
+      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-emscripten.cmake"
     },
     {
       "name": "wasm64_emscripten",
       "inherits": "base",
       "displayName": "WebAssembly through Emscripten, 64-bit with threads, compile only",
-      "description": "Emscripten's toolchain reads the width off the C flags as it loads, so both languages carry them.",
-      "toolchainFile": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
-      "cacheVariables": {
-        "EMSCRIPTEN_SYSTEM_PROCESSOR": "wasm64",
-        "CMAKE_C_FLAGS": "-pthread --target=wasm64",
-        "CMAKE_CXX_FLAGS": "-pthread --target=wasm64",
-        "CMAKE_EXE_LINKER_FLAGS": "-pthread --target=wasm64 -sALLOW_MEMORY_GROWTH"
-      }
+      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm64-emscripten.cmake"
     },
     {
       "name": "wasm32_wasi",
       "inherits": "base",
       "displayName": "WebAssembly 32-bit under WASI",
       "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-wasi.cmake",
-      "environment": { "CXXFLAGS": "$penv{CXXFLAGS} -msimd128 -mrelaxed-simd" }
+      "cacheVariables": { "SMASHTABLE_MARCH": "v128relaxed" }
     },
     {
       "name": "wasm32_wasi_threads",
       "inherits": "base",
       "displayName": "WebAssembly 32-bit under WASI with threads",
       "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-wasi-threads.cmake",
-      "environment": { "CXXFLAGS": "$penv{CXXFLAGS} -msimd128 -mrelaxed-simd -fno-exceptions" }
+      "cacheVariables": { "SMASHTABLE_MARCH": "v128relaxed" }
     },
     {
       "name": "machine",
@@ -150,26 +141,26 @@
       "name": "xeon4_hopper",
       "inherits": "machine",
       "displayName": "Xeon 4 with Hopper - compile only",
-      "cacheVariables": { "CMAKE_CXX_FLAGS": "-march=sapphirerapids", "SMASHTABLE_CUDA_ARCH": "90a" }
+      "cacheVariables": { "SMASHTABLE_MARCH": "sapphirerapids", "SMASHTABLE_CUDA_ARCH": "90a" }
     },
     {
       "name": "xeon6_blackwell",
       "inherits": "machine",
       "displayName": "Xeon 6 with Blackwell - compile only",
-      "cacheVariables": { "CMAKE_CXX_FLAGS": "-march=graniterapids", "SMASHTABLE_CUDA_ARCH": "100f" }
+      "cacheVariables": { "SMASHTABLE_MARCH": "graniterapids", "SMASHTABLE_CUDA_ARCH": "100f" }
     },
     {
       "name": "grace_hopper",
       "inherits": "machine",
       "displayName": "Grace with Hopper - compile only",
-      "cacheVariables": { "CMAKE_CXX_FLAGS": "-mcpu=grace", "SMASHTABLE_CUDA_ARCH": "90a" }
+      "cacheVariables": { "SMASHTABLE_MARCH": "grace", "SMASHTABLE_CUDA_ARCH": "90a" }
     },
     {
       "name": "vera_rubin",
       "inherits": "machine",
       "displayName": "Vera with Rubin - compile only",
       "description": "Olympus cores need Clang 22 or GCC 15, and CUDA 13.4 names no Rubin code, so it compiles 100f.",
-      "cacheVariables": { "CMAKE_CXX_FLAGS": "-mcpu=olympus", "SMASHTABLE_CUDA_ARCH": "100f" }
+      "cacheVariables": { "SMASHTABLE_MARCH": "olympus", "SMASHTABLE_CUDA_ARCH": "100f" }
     },
     {
       "name": "venice_mi450",
@@ -177,7 +168,7 @@
       "displayName": "EPYC Venice with MI450 - compile only",
       "description": "Clang 22 names no Zen 6 core, so it compiles at znver5 and spells the rows GCC 16's znver6 implies; gfx1250 covers MI450X and MI455X.",
       "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "-march=znver5"
+        "SMASHTABLE_MARCH": "znver5"
       }
     }
   ],

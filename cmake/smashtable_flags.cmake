@@ -57,3 +57,48 @@ elseif (NOT SMASHTABLE_BUILD_SANITIZERS STREQUAL "off")
                         "not '${SMASHTABLE_BUILD_SANITIZERS}'"
     )
 endif ()
+
+# A WebAssembly module validates whole, so its one SIMD capability reaches every unit, and `shared.hpp` reads it back.
+# Elsewhere an ISA level like `x86-64-v3`, `native` or a CPU name like `graniterapids` tunes SmashTable's own C++ units.
+# AArch64 names CPUs through `-mcpu`, as `-march` takes only architecture versions, and Power compilers have no `-march`.
+set(SMASHTABLE_MARCH
+    ""
+    CACHE STRING "The CPU of SmashTable's own targets: serial, v128, v128relaxed, an ISA level, native or a CPU name"
+)
+if (SMASHTABLE_MARCH STREQUAL "v128relaxed")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-msimd128;-mrelaxed-simd>")
+elseif (SMASHTABLE_MARCH STREQUAL "v128")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-msimd128>")
+elseif (NOT SMASHTABLE_MARCH OR SMASHTABLE_MARCH STREQUAL "serial")
+    # The target's own floor.
+elseif (CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|WASI)$")
+    message(FATAL_ERROR "SMASHTABLE_MARCH on WebAssembly is serial, v128 or v128relaxed, not '${SMASHTABLE_MARCH}'")
+elseif (MSVC)
+    message(FATAL_ERROR "MSVC takes no SMASHTABLE_MARCH; pass an /arch: value through the command line instead of "
+                        "'${SMASHTABLE_MARCH}'"
+    )
+elseif (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|AARCH64|arm64|ARM64|ppc64|ppc64le|powerpc64|powerpc64le)$")
+    target_compile_options(smashtable_warnings INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:-mcpu=${SMASHTABLE_MARCH}>")
+else ()
+    target_compile_options(smashtable_warnings INTERFACE "$<$<COMPILE_LANGUAGE:CXX>:-march=${SMASHTABLE_MARCH}>")
+endif ()
+
+# The WASI SDK's default C++ runtime lacks exceptions, so every C++ unit compiles without them.
+if (CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>")
+endif ()
+
+# Release builds name no build paths, and NVCC hands the map to its host compiler.
+set(smashtable_path_map_ "$<IF:$<CXX_COMPILER_ID:MSVC>,/pathmap:,-ffile-prefix-map=>${PROJECT_SOURCE_DIR}=.")
+add_compile_options(
+    "$<$<CONFIG:Release,MinSizeRel>:$<$<COMPILE_LANGUAGE:CXX>:${smashtable_path_map_}>>"
+    "$<$<CONFIG:Release,MinSizeRel>:$<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=${smashtable_path_map_}>>"
+)
+
+# `Check` compiles for warnings alone, with neither optimization nor debug info to wait for.
+set(CMAKE_CXX_FLAGS_CHECK "-O0 -g0 -DNDEBUG")
+if (MSVC AND CMAKE_BUILD_TYPE STREQUAL "Check")
+    message(FATAL_ERROR "MSVC rejects the Clang levels of the Check build type; name Debug, Release, RelWithDebInfo "
+                        "or MinSizeRel"
+    )
+endif ()

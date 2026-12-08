@@ -14,14 +14,14 @@
  *  resolution. Every optional slot is therefore probed with @c requires before it is named.
  */
 #pragma once
+#include "shared.hpp" // First, as CPython's headers must precede the standard ones
+
 #include <cstddef> // `std::max_align_t`
 #include <cstdint> // `std::uintptr_t`
 #include <cstring> // `std::memcpy`
 
 #include <iterator> // `std::make_move_iterator`
 #include <memory>   // `std::construct_at`, `std::destroy_at`
-
-#include "shared.hpp"
 
 #include <smashtable/locked_store.hpp>
 #include <smashtable/monotonic_store.hpp>

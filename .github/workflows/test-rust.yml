@@ -11,13 +11,10 @@ jobs:
     name: Test Rust Crate
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    container: ghcr.io/ashvardanian/fatwheels:sdk-rust@sha256:b0bb377ffe2c47734ea83ef39e732080c26396249ccafe398ec6908ecfd733b9
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-      - name: Set Up Rust Toolchain
-        uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: "1.100"
       - name: Build Rust
         run: cargo build
       - name: Test Rust
