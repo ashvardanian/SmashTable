@@ -75,8 +75,10 @@ Nesting the two wrappers is redundant rather than clever: every call would take 
 > ⁶ Permits a [lost update](https://jepsen.io/consistency/phenomena/p4) and a repeated read that moves.
 > ⁷ Refuses both; permits [write skew](https://jepsen.io/consistency/phenomena/a5b), since a read you did not `watch` is not validated.
 > ⁸ Refuses write skew and phantoms too: every key and window read is re-checked at commit.
-> ⁹ Same refusals as ⁸; [strict](https://jepsen.io/consistency/models/strict-serializable) also waits for its own publication, so a transaction opening after a commit cannot precede it — which changes only sharded commits and writes outside a transaction.
+> ⁹ Same refusals as ⁸; [strict](https://jepsen.io/consistency/models/strict-serializable) also waits for its own publication, so a transaction opening after a commit cannot precede it.
 > ¹⁰ Built once and never written again, so there is nothing to synchronize and any number of threads may read one at once.
+
+The strict wait changes only sharded commits and writes outside a transaction.
 
 The ladder runs from [Read Committed](https://jepsen.io/consistency/models/read-committed) through [Monotonic Atomic View](https://jepsen.io/consistency/models/monotonic-atomic-view) and [Snapshot Isolation](https://jepsen.io/consistency/models/snapshot-isolation) to the two serializable rungs, and every level from Monotonic Atomic View upward is delivered by [multi-version concurrency control](https://en.wikipedia.org/wiki/Multiversion_concurrency_control): a key keeps one version per commit that touched it, a reader is answered from the newest version its own snapshot can name, and versions below the oldest live reader are reclaimed.
 
@@ -531,8 +533,8 @@ Headers group as:
     ├─ basic_flat_set<T, Comparator, Kit, Alloc>    # sorted, one allocation, searched a row at a time
     ├─ basic_ring<T, Alloc>                         # first-in first-out, capacity fixed at `make`
     ├─ basic_hash_index<T, Index, Hash, Alloc, Kit> # keys to record positions, capacity fixed, no tombstones
-    ├─ basic_fixed_pool<T, Index, Alloc>             # records taken and vacated by index, handles that go stale
-    ├─ basic_growing_pool<T, Index, Alloc>     # the same in chunks that never move, read beside its growth
+    ├─ basic_fixed_pool<T, Index, Alloc>            # records taken and vacated by index, handles that go stale
+    ├─ basic_growing_pool<T, Index, Alloc>          # the same in chunks that never move, read beside its growth
     └─ intrusive_list<Index>                        # first-in first-out through the records' own `next`
 
   Immutable, built once and never written
@@ -567,20 +569,20 @@ Growth is the other half of the rule.
 A core that can grow repoints the regions every live slot reference and every node pointer has already cached, so a container a second thread can reach must either be pinned at a capacity nobody exceeds, or reached through a wrapper that excludes.
 `basic_growing_pool` is the one core whose growth repoints nothing: it adds chunks and never moves a record, so readers by index or handle need no claim while its one writer takes, vacates and grows.
 
-|                                             | Reach for                                                            | Wrap in                              |
-| :------------------------------------------ | :------------------------------------------------------------------- | :----------------------------------- |
+|                                             | Reach for                                                             | Wrap in                              |
+| :------------------------------------------ | :-------------------------------------------------------------------- | :----------------------------------- |
 | One thread, or many readers and no writer   | `basic_vector` · `basic_ring` · `basic_flat_set` · `basic_fixed_pool` | …                                    |
-| The same, and ordered                       | `basic_avl_tree` · `basic_wb_tree`                                   | …                                    |
-| The same, and keyed                         | `basic_hash_table` · `basic_hash_index`                              | …                                    |
-| Built once from sorted keys, read forever   | `immutable_b_tree` · `immutable_splus_tree`                          | …                                    |
-| Built once from sorted integers, compressed | `immutable_elias_fano`                                               | …                                    |
-| Built once from integers in a narrow band   | `immutable_packed_array`                                             | …                                    |
-| One writer growing, readers by index        | `basic_growing_pool`                                            | …                                    |
-| Many threads, capacity fixed up front       | `atomic_hash_table`                                                  | …                                    |
-| Many producers, one consumer draining whole | `atomic_intrusive_stack`                                             | …                                    |
-| Many threads, and the container still grows | any core above                                                       | `locked_store` · `partitioned_store` |
-| Versions a reader can still name            | `monotonic_store` · `snapshot_store` · `reference_store`             | either wrapper                       |
-| One commit spanning several stores          | `transaction_group`                                                  | inherits its participants'           |
+| The same, and ordered                       | `basic_avl_tree` · `basic_wb_tree`                                    | …                                    |
+| The same, and keyed                         | `basic_hash_table` · `basic_hash_index`                               | …                                    |
+| Built once from sorted keys, read forever   | `immutable_b_tree` · `immutable_splus_tree`                           | …                                    |
+| Built once from sorted integers, compressed | `immutable_elias_fano`                                                | …                                    |
+| Built once from integers in a narrow band   | `immutable_packed_array`                                              | …                                    |
+| One writer growing, readers by index        | `basic_growing_pool`                                                  | …                                    |
+| Many threads, capacity fixed up front       | `atomic_hash_table`                                                   | …                                    |
+| Many producers, one consumer draining whole | `atomic_intrusive_stack`                                              | …                                    |
+| Many threads, and the container still grows | any core above                                                        | `locked_store` · `partitioned_store` |
+| Versions a reader can still name            | `monotonic_store` · `snapshot_store` · `reference_store`              | either wrapper                       |
+| One commit spanning several stores          | `transaction_group`                                                   | inherits its participants'           |
 
 Both wrappers take their mutex as a template parameter, and that mutex takes two of its own: the reference its word is owned through, and the policy a waiting core follows.
 The pinned table takes the same two directly, since its slot lock is the mutex it has.

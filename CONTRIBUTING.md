@@ -82,7 +82,7 @@ The settings both suites read are listed under [Environment](#environment).
 The commit protocols are also checked as Promela models under Spin, and two of them as GenMC clients over `std::atomic`; `verification/README.md` says what each model covers.
 
 ```bash
-./verification/check.sh                          # everything; GenMC is skipped when absent
+./verification/check.sh                                  # everything; GenMC is skipped when absent
 ./verification/check.sh transaction_group/two_pass.pml   # one scenario
 ```
 
@@ -171,14 +171,14 @@ Each setting is an environment variable, and in the C++ runners and the benchmar
 | `SMASHTABLE_SEED`            | `--seed`            | `42`       | Any unsigned 64-bit seed, or `random` to draw one, which a run prints         |
 | `SMASHTABLE_FILTER`          | `--filter`          | unset      | Regex searched in C++ case labels or benchmark rows                           |
 | `SMASHTABLE_SCALE`           | `--scale`           | `1`        | C++ only: scales the rounds of the randomized and threaded suites, like `0.1` |
-| `SMASHTABLE_TRAP_ON_FAILURE` | `--trap-on-failure` | `0`        | C++ only: raises `SIGTRAP` at the first failed check¹                         |
-| `SMASHTABLE_NO_SKIPS`        | `--no-skips`        | `0`        | C++ only: exits with 3 when any case skipped²                                 |
+| `SMASHTABLE_TRAP_ON_FAILURE` | `--trap-on-failure` | `0`        | C++ only: raises `SIGTRAP` at the first failed check ¹                        |
+| `SMASHTABLE_NO_SKIPS`        | `--no-skips`        | `0`        | C++ only: exits with 3 when any case skipped ²                                |
 | `SMASHTABLE_WARMUP`          | `--warmup`          | `1s`       | Benchmark only: untimed run ahead of each row, like `200ms`, `10s` or `2m`    |
 | `SMASHTABLE_TIME_LIMIT`      | `--time-limit`      | `10s`      | Benchmark only: timed run of each row, like `200ms`, `10s` or `2m`            |
 | `SMASHTABLE_ROWS`            | `--rows`            | `4096`     | Benchmark only: sorted rows per row-kit benchmark                             |
 | `SMASHTABLE_KEYS`            | `--keys`            | `16777216` | Benchmark only: keys per layout or store benchmark                            |
 | `SMASHTABLE_QUERIES`         | `--queries`         | `1048576`  | Benchmark only: queries drawn per benchmark, searched in turn                 |
-| `SMASHTABLE_THREADS`         | `--threads`         | `1`        | Benchmark only: threads timing each row at once³                              |
+| `SMASHTABLE_THREADS`         | `--threads`         | `1`        | Benchmark only: threads timing each row at once ³                             |
 
 > ¹ To stop there under a debugger.
 > ² For runners that must cover everything.
