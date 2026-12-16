@@ -15,7 +15,6 @@ Model checking for the protocols the stores promise, with [Spin](https://spinroo
 - `shared_mutex_order.pml`: three writers and a reader on one `spin_shared_mutex_t`, the fewest where one writer can bypass another.
 - `spin_shared_mutex.pml`: `spin_shared_mutex_t` as one word, the serving ticket at the bottom, readers counted above it and queued writers on top, with the writers' order asserted in every model over it.
 - `transaction_group/`: `transaction_group` over two locked stores, in turn, in two passes, and on one stamp, then over a locked and a partitioned store held through the prune.
-  `one_stamp.pml` asks a 65536 MB `@budget`, so `check.sh` skips it unless `VERIFY_MEMORY_MEGABYTES` covers that, which defaults to three quarters of `MemAvailable` on Linux and of the physical memory on macOS.
 
 ## Running
 
@@ -53,6 +52,7 @@ Model checking for the protocols the stores promise, with [Spin](https://spinroo
 
 - A `transaction_group` stages one store at a time, so a writer can be refused by the claim of a group that a later store then refuses; only the partitions of one store are held together.
 - `key_claims.pml` runs its second transaction under `sc` alone, since two overflow the budget under views.
+- `one_stamp.pml` runs two groups under `sc` alone and one under views, so no model checks two groups' stamps reaching the reader late or out of step with each other.
 - A stage running out of memory half way through its claims is checked by no model.
 - A caller's own store offering only `commit` tears a group when a later participant refuses, and `whole_across_stores=true` is the assertion that shows it; no store here reaches that path.
 - The trees, the vectors and the single-writer stores are documented one-thread cores, and their staged batch is checked by the C++ tests in `test/batch_atomicity.hpp`, not by a model.
