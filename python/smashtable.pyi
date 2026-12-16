@@ -88,10 +88,10 @@ class ConflictError(SmashTableError, RuntimeError):
     """
 
 class WriteConflictError(ConflictError):
-    """An earlier commit already wrote a key this transaction staged."""
+    """An earlier commit already wrote a key this transaction staged, or a staged one claims it."""
 
 class ReadConflictError(ConflictError):
-    """A key this transaction read was committed over before it could commit."""
+    """A key this transaction read was committed over, or a staged one claims it."""
 
 class PhantomConflictError(ConflictError):
     """A key was committed into a window this transaction had read."""
@@ -706,14 +706,18 @@ class Transaction:
         """Validate every watch and reserve the writes. Nothing becomes visible.
 
         This is the first of the two phases. After it succeeds, commit() cannot fail for
-        a reason this transaction could have avoided. It can still refuse over a watched
-        key another transaction published while this one sat staged.
+        a reason this transaction could have avoided. At the stamped levels it also claims
+        every key written, and at 'snapshot' every key watched, refusing every other writer
+        of them until this one commits or rolls back, so only a window read or a read above
+        'snapshot' can still refuse the commit. Below them, the commit can still refuse over a
+        watched key published meanwhile.
 
         A partial stage is never observable: if one participant refuses, every other is
         unwound before this returns.
 
         Raises:
-          ConflictError: If a watched key changed since the transaction opened.
+          ConflictError: If a watched key changed since the transaction opened, or a
+            staged transaction claims a key this one writes or watches.
           StateError: If the transaction is not open - already staged, or finished.
         """
     def commit(self) -> None:
@@ -728,7 +732,8 @@ class Transaction:
 
         Raises:
           StateError: If the transaction was not staged first.
-          ConflictError: If a watched key was published over while the group sat staged.
+          ConflictError: If a window read, a read no stage claimed, or below the stamped
+            levels a watched key, was published over while the group sat staged.
         """
     def rollback(self) -> None:
         """Pull staged changes back out of the stores, leaving them as they were.

@@ -313,8 +313,8 @@ void test_random_windows_match_the_oracle() {
  *
  *  A group that publishes one participant and is then turned away by the next leaves the two
  *  disagreeing about whether the update happened, and no retry can reconcile them. So the refusal
- *  is forced rather than raced - a watched key is published over while the group sits staged - and
- *  both participants are compared against the snapshot taken before the commit was attempted.
+ *  is forced rather than raced - a key watched after staging is published over while the group
+ *  sits staged - and both participants are compared against snapshots taken before the commit.
  */
 template <typename first_store_type_, typename second_store_type_>
 void test_a_refused_group_publishes_nothing() {
@@ -354,19 +354,18 @@ void test_a_refused_group_publishes_nothing() {
         auto &into_alpha = group.template participant<0>();
         auto &into_beta = group.template participant<1>();
 
-        // The participant carrying the watch writes the watched key too, so the refusal is always the
-        // write set catching it rather than the read set - one code to assert instead of two.
+        // Staging claims every key written or watched before it, so only the participant visited
+        // last watches, once staged, and only the one visited first writes.
         if (beta_is_last) {
             expect_equal(into_alpha.upsert(trivial_id_to_member<first_member_t>(written, int(round) + 1)), success_k);
-            expect_equal(into_beta.upsert(trivial_id_to_member<second_member_t>(watched, int(round) + 1)), success_k);
+            expect_equal(group.stage(), success_k);
             expect_equal(into_beta.watch(trivial_key_t {watched}), success_k);
         }
         else {
-            expect_equal(into_alpha.upsert(trivial_id_to_member<first_member_t>(watched, int(round) + 1)), success_k);
             expect_equal(into_beta.upsert(trivial_id_to_member<second_member_t>(written, int(round) + 1)), success_k);
+            expect_equal(group.stage(), success_k);
             expect_equal(into_alpha.watch(trivial_key_t {watched}), success_k);
         }
-        expect_equal(group.stage(), success_k);
 
         // Published over while the group is staged, which is the one thing a validated commit still
         // has to catch and the only refusal a staged group can meet.
@@ -376,7 +375,7 @@ void test_a_refused_group_publishes_nothing() {
         fuzz_snapshot_t const alpha_before = fuzz_snapshot_of(alpha);
         fuzz_snapshot_t const beta_before = fuzz_snapshot_of(beta);
         status_t const refused = group.commit();
-        expect_equal(refused, status_t::write_conflict_k, "a commit over a published watch must be refused");
+        expect_equal(refused, status_t::read_conflict_k, "a commit over a published watch must be refused");
         expect_equal(fuzz_snapshot_of(alpha), alpha_before, "a refused group published its first participant");
         expect_equal(fuzz_snapshot_of(beta), beta_before, "a refused group published its second participant");
         expect_equal(group.staging(), staging_t::staged_k, "a refused group must stay staged to be unwindable");

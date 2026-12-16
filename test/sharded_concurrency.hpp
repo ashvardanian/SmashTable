@@ -658,7 +658,7 @@ void check_commit_spans_partitions_matches_isolation(std::size_t keys_count = 16
 }
 
 /**
- *  @brief A commit that refuses must have published nothing, whichever partition refused.
+ *  @brief A stage or commit that refuses must have published nothing, whichever partition refused.
  *
  *  A refusal is the caller's signal to retry, so a commit that refuses after publishing part of
  *  itself makes the retry apply that part twice. Several writers over one key set conflict on
@@ -696,8 +696,8 @@ void test_refused_commit_publishes_nothing() {
         if (published) ++published_refusals;
     };
 
-    // Two writers staged over one key and committed in order: first-committer-wins refuses the
-    // second, so the suite proves its point on every schedule rather than on a lucky interleaving.
+    // Two writers over one key, staged in order: the first claims the key and the second is
+    // refused, so the suite proves its point on every schedule rather than on a lucky interleaving.
     // The racing threads below widen the interleavings it proves it over.
     {
         auto [first, first_status] = container.transaction();
@@ -707,10 +707,9 @@ void test_refused_commit_publishes_nothing() {
         expect_equal(first.upsert(trivial_id_to_member<member_t>(0, 1)), success_k);
         expect_equal(second.upsert(trivial_id_to_member<member_t>(0, 2)), success_k);
         expect_equal(first.stage(), success_k);
-        expect_equal(second.stage(), success_k);
-        expect_equal(first.commit(), success_k);
-        expect_equal(second.commit(), status_t::write_conflict_k,
+        expect_equal(second.stage(), status_t::write_conflict_k,
                      "a second writer over one key must be refused for writing it");
+        expect_equal(first.commit(), success_k);
         note_refusal(2);
         [[maybe_unused]] status_t const undone = second.reset();
     }
@@ -729,6 +728,7 @@ void test_refused_commit_publishes_nothing() {
                     for (std::size_t identifier = 0; identifier != keys_count && succeeded(staged); ++identifier)
                         staged = writer.upsert(trivial_id_to_member<member_t>(identifier, marker));
                     if (succeeded(staged)) staged = writer.stage();
+                    if (conflicted(staged)) note_refusal(marker);
                     if (failed(staged)) {
                         [[maybe_unused]] status_t const undone = writer.reset();
                         continue;

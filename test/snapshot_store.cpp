@@ -457,7 +457,8 @@ static void test_first_committer_wins() {
     expect_equal(mapped_or_absent(store, 1), 111);
 }
 
-/** A conflict is caught at commit when both transactions staged before either published. */
+/** A staged transaction reserves the keys it writes and watches, so a rival is refused at stage
+ *  rather than at commit, and lands once the reservation is given back. */
 template <typename store_type_>
 static void test_conflict_caught_after_staging() {
     using member_t = typename store_type_::value_type;
@@ -472,14 +473,37 @@ static void test_conflict_caught_after_staging() {
     expect_equal(early.upsert(trivial_id_to_member<member_t>(1, 111)), success_k);
     expect_equal(late.upsert(trivial_id_to_member<member_t>(1, 222)), success_k);
 
-    // Staged versions carry no stamp, so neither transaction sees the other yet.
     expect_equal(early.stage(), success_k);
+    expect_equal(late.stage(), status_t::write_conflict_k);
+    expect_equal(mapped_or_absent(store, 1), 100);
+    expect_equal(early.rollback(), success_k);
     expect_equal(late.stage(), success_k);
-    expect_equal(early.commit(), success_k);
+    expect_equal(late.commit(), success_k);
+    expect_equal(mapped_or_absent(store, 1), 222);
 
-    expect_equal(late.commit(), status_t::write_conflict_k);
-    expect_equal(mapped_or_absent(store, 1), 111);
-    expect_equal(late.rollback(), success_k);
+    // A watch shares its key with other watches and with nothing written, not even a direct write.
+    auto [watcher, watcher_status] = store.transaction();
+    if (!expect_equal(watcher_status, success_k)) return;
+    auto [fellow, fellow_status] = store.transaction();
+    if (!expect_equal(fellow_status, success_k)) return;
+    auto [writer, writer_status] = store.transaction();
+    if (!expect_equal(writer_status, success_k)) return;
+
+    expect_equal(watcher.watch(trivial_key_t {1}), success_k);
+    expect_equal(fellow.watch(trivial_key_t {1}), success_k);
+    expect_equal(writer.upsert(trivial_id_to_member<member_t>(1, 333)), success_k);
+
+    expect_equal(watcher.stage(), success_k);
+    expect_equal(fellow.stage(), success_k);
+    expect_equal(writer.stage(), status_t::write_conflict_k);
+    expect_equal(store.upsert(trivial_id_to_member<member_t>(1, 444)), status_t::write_conflict_k);
+    expect_equal(watcher.commit(), success_k);
+    [[maybe_unused]] std::size_t const swept = vacuumed(store);
+    expect_equal(writer.stage(), status_t::write_conflict_k);
+    expect_equal(fellow.rollback(), success_k);
+    expect_equal(writer.stage(), success_k);
+    expect_equal(writer.commit(), success_k);
+    expect_equal(mapped_or_absent(store, 1), 333);
 }
 
 /** Tests that a watch on a key someone else published over refuses the commit */
@@ -705,14 +729,15 @@ static void test_pruning_spares_staged_versions() {
     expect_equal(writer.stage(), success_k);
     expect_equal(store.versions_count(trivial_key_t {1}), 2);
 
-    // A staged version carries no stamp, so no mark can reach past it.
-    expect_equal(store.upsert(trivial_id_to_member<member_t>(1, 999)), success_k);
+    // A staged version carries no stamp, so no mark can reach past it, and it claims its key.
+    expect_equal(store.upsert(trivial_id_to_member<member_t>(1, 999)), status_t::write_conflict_k);
     expect_equal(vacuumed(store), 0);
-    expect_equal(store.versions_count(trivial_key_t {1}), 3);
-    expect_equal(mapped_or_absent(store, 1), 999);
+    expect_equal(store.versions_count(trivial_key_t {1}), 2);
+    expect_equal(mapped_or_absent(store, 1), 100);
 
     expect_equal(writer.rollback(), success_k);
     expect_equal(writer.changes_count(), 1);
+    expect_equal(store.upsert(trivial_id_to_member<member_t>(1, 999)), success_k);
     expect_equal(mapped_or_absent(store, 1), 999);
 }
 
@@ -1151,6 +1176,24 @@ static void test_publication_erases_and_discards() {
     expect_equal(mapped_or_absent(store, 0), 10);
     expect_equal(store.versions_count(trivial_key_t {0}), 1);
     expect_equal(store.size(), 2);
+
+    // A publication stamped under a shared stamp and then dropped unpruned counts itself out once,
+    // so a staged transaction's claim on another key still stands after it.
+    auto [holder, holder_status] = store.transaction();
+    if (!expect_equal(holder_status, success_k)) return;
+    expect_equal(holder.upsert(trivial_id_to_member<member_t>(3, 55)), success_k);
+    expect_equal(holder.stage(), success_k);
+    {
+        auto [split, split_status] = store.publication();
+        if (!expect_equal(split_status, success_k)) return;
+        expect_equal(split.upsert(trivial_id_to_member<member_t>(0, 77)), success_k);
+        typename store_type_::order_t::commit_in_flight_t in_flight;
+        store.order().begin_commit(in_flight);
+        split.publish_under(in_flight.stamp());
+        store.order().end_commit(in_flight);
+    }
+    expect_equal(store.upsert(trivial_id_to_member<member_t>(3, 66)), status_t::write_conflict_k);
+    expect_equal(holder.rollback(), success_k);
 }
 
 /** Tests that clearing is refused while a transaction still holds a snapshot */
@@ -1165,6 +1208,16 @@ static void test_clear_refuses_open_readers() {
         expect_equal(store.clear(), status_t::operation_not_permitted_k);
         expect_equal(mapped_or_absent(reader, 1), 100);
     }
+
+    // A publication holds no snapshot, yet clearing beside it would wipe what it staged
+    {
+        auto [publication, publication_status] = store.publication();
+        if (!expect_equal(publication_status, success_k)) return;
+        expect_equal(publication.upsert(trivial_id_to_member<typename store_type_::value_type>(2, 200)), success_k);
+        expect_equal(store.clear(), status_t::operation_not_permitted_k);
+        expect_equal(publication.publish(), success_k);
+    }
+    expect_equal(mapped_or_absent(store, 2), 200);
 
     expect_equal(store.open_snapshots(), 0);
     expect_equal(store.clear(), success_k);

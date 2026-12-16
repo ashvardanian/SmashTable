@@ -8,10 +8,11 @@
  *  The writer is @c publish_every_part_: a key inserted into the first partition and a version
  *  written into the second, every partition given back, and only then each partition's write count
  *  stepped with a release by @c note_written_. A flag the writer releases after the counts tells
- *  the cursor the write is over. The committer is a transaction over the second partition alone.
+ *  the cursor the write is over. The committer is a serializable transaction over the second
+ *  partition alone, which read a version there that no claim holds.
  *
  *  - A step taken after the cursor saw the flag owes the writer's key, the least of all.
- *  - Nothing may move the version the committer validates between its validation and its write.
+ *  - Nothing may move the version the committer read between its validation and its publication.
  *
  *  @budget 3072
  *  @verify pass sc,rc11
@@ -151,8 +152,8 @@ proctype cursor(byte t) {
     assert(!saw_done || handed == inserted)
 }
 
-/** A transaction over the second partition: validated, stamped, written and landed under one hold,
- *  its count stepped before the hold goes. */
+/** A transaction over the second partition: its read validated, then stamped and landed under one
+ *  hold, its count stepped before the hold goes. What it writes is left out, as nobody reads it. */
 proctype committer(byte t) {
     byte landed_run;
     int seen, observed, drawn, validated;
@@ -166,7 +167,6 @@ proctype committer(byte t) {
     draw_stamp(t, drawn);
     // `publish_under`: nothing moved since the validation, or the commit lands over a write unseen
     assert(newest_value(version) == validated);
-    store(t, version, order_relaxed, drawn);
     land_stamp(t, drawn);
     add_no_return(t, epoch(1), epoch_order, 1);
     unlock(t, mutex(1))

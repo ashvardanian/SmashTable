@@ -1568,13 +1568,16 @@ enum class staging_t : bool {
 };
 
 /** Whether an entry says its key is there, or says it was taken away and when. */
-enum class presence_t : bool {
+enum class presence_t : std::uint8_t {
 
     /** The key is there and this is its value. */
     present_k,
 
     /** The key was erased. The stamp survives so a watch can date the erasure. */
     erased_k,
+
+    /** Never published: a staged transaction watches the key, and no other writer may take it. */
+    watched_k,
 };
 
 /**

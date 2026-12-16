@@ -29,6 +29,7 @@ from base import (
     MAP_CLASSES,
     SET_CLASSES,
     SHARING_MODES,
+    STAMPED_ISOLATION_LEVELS,
     VALUE_MODES,
     VALUE_TYPES,
     adopt_shadows,
@@ -269,13 +270,56 @@ def test_a_random_group_publishes_all_of_itself_or_none(group_size, rng):
     reason="the schedule is the test - a parallel copy sharing the container would commit between the two transactions"
 )
 @pytest.mark.iterations(1)
-@pytest.mark.parametrize("isolation", ISOLATION_LEVELS)
+@pytest.mark.parametrize("isolation", STAMPED_ISOLATION_LEVELS)
+@pytest.mark.parametrize("sharing", SHARING_MODES)
+def test_a_refused_group_stage_claims_no_participant(isolation, sharing, keygen, rng):
+    """A stage refused over a claimed key leaves every participant as it was, claiming nothing.
+
+    Regression: a group used to publish the participants ahead of the refusing one and then seal
+    itself, so the containers disagreed permanently and `rollback` refused to unwind what was left.
+    Staging at the stamped levels claims the keys it writes, so a participant staged ahead of the
+    refusing one must give its claim back as well.
+    """
+    left = make(st.SortedMap, "int", isolation=isolation, sharing=sharing)
+    right = make(st.SortedMap, "int", isolation=isolation, sharing=sharing)
+    keys = keygen(6)
+    for key in keys:
+        left[key] = 0
+        right[key] = 0
+
+    for _ in range(6):
+        claimed, written = rng.choice(keys), rng.choice(keys)
+        rival = st.transaction(right)
+        (rival_view,) = rival.begin()
+        rival_view[claimed] = 99
+        rival.stage()  # claims the key the group writes too
+
+        group = st.transaction(left, right)
+        left_view, right_view = group.begin()
+        left_view[written] = 1
+        right_view[claimed] = 2
+        before_left, before_right = dict(left), dict(right)
+        with pytest.raises(st.ConflictError):
+            group.stage()
+
+        assert dict(left) == before_left, "a refused stage published its first participant"
+        assert dict(right) == before_right, "a refused stage published its second participant"
+        left[written] = 3  # refused if the first participant kept its claim
+        rival.rollback()
+
+
+@pytest.mark.repeat(4)
+@pytest.mark.thread_unsafe(
+    reason="the schedule is the test - a parallel copy sharing the container would commit between the two transactions"
+)
+@pytest.mark.iterations(1)
+@pytest.mark.parametrize("isolation", ["serializable", "strict_serializable"])
 @pytest.mark.parametrize("sharing", SHARING_MODES)
 def test_a_refused_group_commit_publishes_no_participant(isolation, sharing, keygen, rng):
     """A commit refused over a watched key leaves every participant exactly as it was.
 
-    Regression: a group used to publish the participants ahead of the refusing one and then seal
-    itself, so the containers disagreed permanently and `rollback` refused to unwind what was left.
+    Above `snapshot` a stage claims no watch, so a write landing between the stage and the commit
+    is the refusal the second phase still has to catch, with nothing published.
     """
     left = make(st.SortedMap, "int", isolation=isolation, sharing=sharing)
     right = make(st.SortedMap, "int", isolation=isolation, sharing=sharing)
@@ -289,7 +333,6 @@ def test_a_refused_group_commit_publishes_no_participant(isolation, sharing, key
         group = st.transaction(left, right)
         left_view, right_view = group.begin()
         left_view[rng.choice(keys)] = 1
-        right_view[watched] = 2
         right_view.watch(watched)
         group.stage()
 

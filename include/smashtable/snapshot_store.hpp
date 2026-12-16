@@ -246,6 +246,10 @@ class snapshot_store {
             entries.splice(changes, no_op_t {});
         } && !ranked_core_k;
 
+    /** Whether staging claims the keys a transaction watches as well as the ones it writes. Only
+     *  @c snapshot_k does: above it every read is recorded, and validated again at the commit. */
+    static constexpr bool claims_watches_k = isolation_k == isolation_t::snapshot_k;
+
 #pragma region Visible Cursor
 
     /**
@@ -622,10 +626,12 @@ class snapshot_store {
         store_t &store_ref() noexcept { return *store_; }
         store_t const &store_ref() const noexcept { return *store_; }
 
-        /** Drops this transaction's version of the first @p processed changed identifiers, or every
-         *  node it staged where staging relinks them, keeping those nodes for later writes. */
+        /** Drops every watch this transaction filed, and its version of the first @p processed
+         *  changed identifiers, or every node it staged where staging relinks them, keeping those
+         *  nodes for later writes. */
         void unstage_([[maybe_unused]] std::size_t processed) noexcept {
             auto &store = store_ref();
+            drop_watches_();
             if constexpr (relinks_staged_nodes_k) {
                 for (entry_node_t *staged : staged_nodes_)
                     keep_emptied_(store.entries_.extract(store.entries_.iterator_to(staged)).release());
@@ -636,6 +642,56 @@ class snapshot_store {
                     // ! Don't materialize a new copy of the identifier here, use a reference
                     [[maybe_unused]]
                     bool const dropped = store.drop_version_(changed_identifiers_[index], generation_);
+        }
+
+        /**
+         *  @brief Files a watch under this transaction's generation over every key it names in a
+         *      read and does not write, so no other writer publishes there until this one leaves.
+         *
+         *  A written key needs none, since its staged version already holds it. Where staging
+         *  relinks nodes a watch takes a kept node first, so a warm transaction allocates nothing.
+         *  A refusal leaves the watches filed so far for @c drop_watches_.
+         */
+        status_t file_watches_() noexcept {
+            if constexpr (!claims_watches_k) return success_k;
+            auto &store = store_ref();
+            for (accessed_identifier_t const &accessed : accesses_) {
+                if (!holds(accessed.access, access_t::read_k) || changes_.find(accessed.identifier) != changes_.end() ||
+                    store.entries_.find(dated_reference_t {accessed.identifier, generation_}) != store.entries_.end())
+                    continue;
+                auto [identifier, status] = copy_safely<identifier_t>(accessed.identifier);
+                if (failed(status)) return status;
+                versioned_t watch(value_t {std::move(identifier)});
+                watch.generation = generation_;
+                watch.presence = presence_t::watched_k;
+                if constexpr (relinks_staged_nodes_k) {
+                    entry_node_t *node =
+                        lent_nodes_ ? std::exchange(lent_nodes_, lent_nodes_->left) : store.take_spare_node_();
+                    if (!node) node = changes_.allocator().allocate(1);
+                    if (!node) return out_of_memory_heap_k;
+                    new (&node->payload) versioned_t(std::move(watch));
+                    store.entries_.merge(typename dated_entries_t::extract_result_t {&store.entries_, node});
+                }
+                else if (failed(storage_shape_t::prepare(store.entries_, 1)) ||
+                         failed(storage_shape_t::upsert(store.entries_, std::move(watch))))
+                    return out_of_memory_heap_k;
+            }
+            return success_k;
+        }
+
+        /** Drops every watch @c file_watches_ filed, leaving this transaction's written versions
+         *  and handing each relinked node back to the store's spares. */
+        void drop_watches_() noexcept {
+            if constexpr (!claims_watches_k) return;
+            auto &store = store_ref();
+            for (accessed_identifier_t const &accessed : accesses_) {
+                if (!holds(accessed.access, access_t::read_k)) continue;
+                auto filed = store.entries_.find(dated_reference_t {accessed.identifier, generation_});
+                if (filed == store.entries_.end() || (*filed).presence != presence_t::watched_k) continue;
+                if constexpr (relinks_staged_nodes_k)
+                    store.give_back_spare_node_(store.entries_.extract(filed).release());
+                else [[maybe_unused]] bool const dropped = store.drop_version_(accessed.identifier, generation_);
+            }
         }
 
         /** Destroys the entry of the detached @p node and keeps the node for a later write. */
@@ -752,14 +808,26 @@ class snapshot_store {
             return success_k;
         }
 
+        /** Whether another writer staged or published over a key this transaction watches since its
+         *  snapshot, which only matters where staging claims the watches. */
+        bool watched_key_taken_() const noexcept {
+            if constexpr (!claims_watches_k) return false;
+            auto const &store = store_ref();
+            for (accessed_identifier_t const &accessed : accesses_)
+                if (holds(accessed.access, access_t::read_k) &&
+                    store.key_taken_since_(accessed.identifier, snapshot_, generation_, presence_t::watched_k))
+                    return true;
+            return false;
+        }
+
         /**
          *  @brief Whether every key this transaction wrote, and every read it recorded, is
-         *      untouched since its snapshot.
+         *      untouched since its snapshot, and no other staged writer holds one of those keys.
          *
          *  At @c snapshot_k the recorded reads are the explicit watches and nothing else; from
          *  @c serializable_k up they are every read and every window read. Asked twice - once when
-         *  staging, once when publishing - because a commit landing in between is the only thing
-         *  that can invalidate a read after it was validated.
+         *  staging, once when publishing - because a commit landing in between can still move a
+         *  window, which no staged version or watch holds.
          *
          *  Dated against the snapshot rather than matched against the version the read saw, and the
          *  same predicate a written key is checked with. Comparing versions would let a key be
@@ -768,6 +836,15 @@ class snapshot_store {
          */
         status_t validate_accesses_() const noexcept {
             auto const &store = store_ref();
+
+            // Staging claims every key this transaction writes, and at `snapshot_k` every key it
+            // watches, until it commits or rolls back, so a commit asks again only after the reads
+            // no claim holds and the windows it walked.
+            if (staging_ != staging_t::staged_k && (store.staged_writers_ != 0 || store.newest_stamped_ > snapshot_)) {
+                for (identifier_t const &identifier : changed_identifiers_)
+                    if (store.key_taken_since_(identifier, snapshot_, generation_)) return status_t::write_conflict_k;
+                if (watched_key_taken_()) return status_t::read_conflict_k;
+            }
 
             // Nothing here is stamped above this transaction's snapshot, so nothing can have moved
             // under it. Compared against the stamps written and not the watermark: a commit in
@@ -779,19 +856,12 @@ class snapshot_store {
             if (read_set_ == read_set_t::covers_everything_k) return status_t::phantom_conflict_k;
             if (read_set_ == read_set_t::unrecorded_k) return status_t::read_conflict_k;
 
-            // First-committer-wins: an earlier commit keeps the key and the later transaction is
-            // turned away rather than overwriting a version it never read.
-            // Once staged, a written key is reached from its own node, which costs no descent.
-            if constexpr (relinks_staged_nodes_k)
-                for (entry_node_t const *staged : staged_nodes_)
-                    if (store.key_changed_since_(staged, snapshot_)) return status_t::write_conflict_k;
-            if (!relinks_staged_nodes_k || staging_ != staging_t::staged_k)
-                for (identifier_t const &identifier : changed_identifiers_)
-                    if (store.key_changed_since_(identifier, snapshot_)) return status_t::write_conflict_k;
-
+            // A stage at `snapshot_k` asked every read above, claims included
+            bool const reads_asked = claims_watches_k && staging_ != staging_t::staged_k;
             for (std::size_t index = 0; index != accesses_.size(); ++index) {
                 access_t const access = accesses_[index].access;
-                if (holds(access, access_t::read_k) && store.key_changed_since_(accesses_[index].identifier, snapshot_))
+                if (!reads_asked && holds(access, access_t::read_k) &&
+                    store.key_changed_since_(accesses_[index].identifier, snapshot_))
                     return status_t::read_conflict_k;
 
                 if constexpr (ordered_core_k)
@@ -817,7 +887,10 @@ class snapshot_store {
          *  transaction, which owns nothing and must undo nothing.
          */
         void unwind_() noexcept {
-            if (store_ && staging_ == staging_t::staged_k) unstage_(changed_identifiers_.size());
+            if (store_ && staging_ == staging_t::staged_k) {
+                unstage_(changed_identifiers_.size());
+                --store_->staged_writers_;
+            }
             release_lent_nodes_(); // ? A closed transaction names no store and still keeps its nodes
             if (!store_) return;
             claim_.retire();
@@ -2114,13 +2187,19 @@ class snapshot_store {
          *  @brief Moves every pending write into the store, invisible, and reserves everything a
          *      commit would otherwise have to allocate.
          *
+         *  Also claims every key this transaction writes, and at @c snapshot_k every key it
+         *  watches: until it commits or rolls back, every other writer's @c stage and every direct
+         *  write of such a key refuses, so the commit cannot fail on any of them.
+         *
          *  @par Statuses:
          *  - @c operation_not_permitted_k The transaction is already staged.
          *  - @c phantom_conflict_k A recorded window gained or lost a member since the snapshot,
          *    which any commit does to a recorded walk of the whole keyspace.
-         *  - @c read_conflict_k A recorded key changed since the snapshot, which any commit does to
-         *    a read that could not be recorded.
-         *  - @c write_conflict_k A later commit wrote a key this transaction writes.
+         *  - @c read_conflict_k A recorded key changed since the snapshot, or at @c snapshot_k
+         *    another staged transaction writes a watched one, which any commit does to a read
+         *    that could not be recorded.
+         *  - @c write_conflict_k A later commit wrote a key this transaction writes, or another
+         *    staged transaction reserves one.
          *  - @c consistency_k Where staging relinks nodes, a version of a written key already
          *    stands under this transaction's generation, so nothing is staged and every write stays
          *    pending for a retry.
@@ -2129,24 +2208,39 @@ class snapshot_store {
             if (staging_ == staging_t::staged_k) return operation_not_permitted_k;
             auto &store = store_ref();
             // The pending writes sit in nodes of the very type the store links, so each is relinked
-            // where it stands: nothing is copied or allocated, and the store names it by address.
+            // where it stands: nothing is copied or allocated for it, and the store names it by
+            // address. Only a watch, which has no pending node, takes a fresh one.
             if constexpr (relinks_staged_nodes_k) {
                 if (status_t const validated = validate_accesses_(); failed(validated)) return validated;
+                if (status_t const watched = file_watches_(); failed(watched)) {
+                    drop_watches_();
+                    return watched;
+                }
                 store.entries_.splice(changes_, [&](entry_node_t *linked) noexcept {
                     [[maybe_unused]] status_t const recorded =
                         staged_nodes_.push_back(assume_reserved, std::move(linked));
                 });
                 if (changes_.size() != 0) {
+                    drop_watches_();
                     recall_staged_(generation_);
                     return status_t::consistency_k;
                 }
                 staging_ = staging_t::staged_k;
+                ++store.staged_writers_;
                 return success_k;
             }
             else {
-                auto const prepaid = storage_shape_t::prepare(store.entries_, changed_identifiers_.size());
-                if (failed(prepaid)) return prepaid;
                 if (status_t const validated = validate_accesses_(); failed(validated)) return validated;
+                // Watches go first, so the room prepaid below is left for the writes alone.
+                if (status_t const watched = file_watches_(); failed(watched)) {
+                    drop_watches_();
+                    return watched;
+                }
+                if (status_t const prepaid = storage_shape_t::prepare(store.entries_, changed_identifiers_.size());
+                    failed(prepaid)) {
+                    drop_watches_();
+                    return prepaid;
+                }
 
                 // Every change needs somewhere to land before any of them moves, or a transaction
                 // could run out of memory with half of itself already in the store. So this pass
@@ -2176,6 +2270,7 @@ class snapshot_store {
 
                 changes_.clear();
                 staging_ = staging_t::staged_k;
+                ++store.staged_writers_;
                 return success_k;
             }
         }
@@ -2191,9 +2286,8 @@ class snapshot_store {
          *  - @c operation_not_permitted_k Nothing was staged.
          *  - @c phantom_conflict_k A recorded window gained or lost a member since the snapshot,
          *    which any commit does to a recorded walk of the whole keyspace.
-         *  - @c read_conflict_k A recorded key changed since the snapshot, which any commit does to
-         *    a read that could not be recorded.
-         *  - @c write_conflict_k A later commit wrote a key this transaction writes.
+         *  - @c read_conflict_k A recorded key no claim holds changed since the snapshot, which
+         *    any commit does to a read that could not be recorded.
          */
         status_t commit() noexcept {
             if (status_t const permitted = validate_for_commit(); failed(permitted)) return permitted;
@@ -2232,8 +2326,9 @@ class snapshot_store {
         /**
          *  @brief Whether this transaction may still publish what it staged, asked before writing.
          *
-         *  Asked again here because staging only proves the keys were free when they were staged,
-         *  and a commit landing in between is the one thing that can invalidate that. Nothing is
+         *  Staging holds every key written, and at @c snapshot_k every key watched, so this asks
+         *  again only for what no claim holds: a window, a read above @c snapshot_k, or a watch
+         *  filed after staging, which a commit landing in between can still change. Nothing is
          *  written until it answers, so a refusal leaves the transaction staged and retryable, and
          *  a caller spreading one commit across several stores asks every store before any writes.
          *
@@ -2241,9 +2336,8 @@ class snapshot_store {
          *  - @c operation_not_permitted_k Nothing was staged.
          *  - @c phantom_conflict_k A recorded window gained or lost a member since the snapshot,
          *    which any commit does to a recorded walk of the whole keyspace.
-         *  - @c read_conflict_k A recorded key changed since the snapshot, which any commit does to
-         *    a read that could not be recorded.
-         *  - @c write_conflict_k A later commit wrote a key this transaction writes.
+         *  - @c read_conflict_k A recorded key no claim holds changed since the snapshot, which
+         *    any commit does to a read that could not be recorded.
          */
         status_t validate_for_commit() const noexcept {
             if (staging_ != staging_t::staged_k) return operation_not_permitted_k;
@@ -2265,10 +2359,12 @@ class snapshot_store {
          */
         void publish_under(commit_stamp_t stamp) noexcept {
             assert(staging_ == staging_t::staged_k && "publishing what was never staged");
+            auto &store = store_ref();
             if constexpr (relinks_staged_nodes_k)
-                for (entry_node_t const *staged : staged_nodes_)
-                    store_ref().publish_found_(staged->payload, staged, stamp);
-            else store_ref().stamp_under_(changed_identifiers_.data(), changed_identifiers_.size(), generation_, stamp);
+                for (entry_node_t const *staged : staged_nodes_) store.publish_found_(staged->payload, staged, stamp);
+            else store.stamp_under_(changed_identifiers_.data(), changed_identifiers_.size(), generation_, stamp);
+            drop_watches_();
+            --store.staged_writers_;
             accesses_.clear();
             read_set_ = read_set_t::names_every_key_k;
             staging_ = staging_t::pending_k;
@@ -2340,8 +2436,9 @@ class snapshot_store {
         }
 
         /**
-         *  @brief Pulls every staged version back into the transaction, leaving it retryable. The
-         *      watches are kept, since a read concern outlives the write that failed on it.
+         *  @brief Pulls every staged version back into the transaction, leaving it retryable, and
+         *      gives up every key staging claimed. The watches are kept, since a read concern
+         *      outlives the write that failed on it, and the next @c stage claims them again.
          *
          *  @par Statuses:
          *  - @c operation_not_permitted_k Nothing was staged.
@@ -2354,6 +2451,8 @@ class snapshot_store {
             // The recovered versions carry the generation they were staged under, and this
             // transaction is about to take a new one, so each is re-stamped while it is out of any
             // container. The changed identifiers are kept: these keys are still going to be written.
+            drop_watches_();
+            --store.staged_writers_;
             generation_t const resumed = store.next_generation_();
             if constexpr (relinks_staged_nodes_k) recall_staged_(resumed);
             else
@@ -2387,7 +2486,10 @@ class snapshot_store {
 
         /** The same, under a generation the sharded transaction drew once as well. */
         status_t reset_at(opened_at_t opened) noexcept {
-            if (staging_ == staging_t::staged_k) unstage_(changed_identifiers_.size());
+            if (staging_ == staging_t::staged_k) {
+                unstage_(changed_identifiers_.size());
+                --store_ref().staged_writers_;
+            }
 
             accesses_.clear();
             if constexpr (relinks_staged_nodes_k)
@@ -2433,14 +2535,20 @@ class snapshot_store {
               staged_identifiers_(changed_identifiers_allocator_t(storage_shape_t::allocator_of(store.entries_))),
               generation_(store.next_generation_()) {}
 
-        /** Stages @p versioned invisibly under this publication's generation. */
+        /** Stages @p versioned invisibly under this publication's generation, refusing a key that
+         *  a staged transaction claims. */
         status_t stage_(identifier_t &&identifier, versioned_t &&versioned) noexcept {
             if (!store_) return operation_not_permitted_k;
+            // This publication counts among the staged writers once it holds a version
+            std::size_t const other_writers = store_->staged_writers_ - (staged_identifiers_.size() != 0);
+            if (other_writers != 0 && store_->key_taken_since_(identifier, store_->newest_stamped_, generation_))
+                return status_t::write_conflict_k;
             if (status_t const reserved = staged_identifiers_.reserve(staged_identifiers_.size() + 1); failed(reserved))
                 return reserved;
             if (failed(storage_shape_t::prepare(store_->entries_, 1))) return out_of_memory_heap_k;
             versioned.generation = generation_;
             if (failed(storage_shape_t::upsert(store_->entries_, std::move(versioned)))) return out_of_memory_heap_k;
+            if (staged_identifiers_.size() == 0) ++store_->staged_writers_;
             [[maybe_unused]] status_t const recorded =
                 staged_identifiers_.push_back(assume_reserved, std::move(identifier));
             return success_k;
@@ -2528,6 +2636,7 @@ class snapshot_store {
          *
          *  @par Statuses:
          *  - @c operation_not_permitted_k The publication was moved from.
+         *  - @c write_conflict_k A staged transaction claims the key.
          */
         status_t upsert(value_t &&value) noexcept {
             auto [identifier, status] = copy_safely<identifier_t>(mapping_key_or_itself<value_t>(value));
@@ -2546,6 +2655,7 @@ class snapshot_store {
          *
          *  @par Statuses:
          *  - @c operation_not_permitted_k The publication was moved from.
+         *  - @c write_conflict_k A staged transaction claims the key.
          */
         status_t erase(identifier_t const &identifier) noexcept {
             auto [copied_identifier, identifier_status] = copy_safely<identifier_t>(identifier);
@@ -2696,12 +2806,15 @@ class snapshot_store {
         void prune_published() noexcept {
             if (!store_) return;
             store_->prune_each_(staged_identifiers_.data(), staged_identifiers_.size());
+            // The listed keys are what this publication counts as among the staged writers
+            store_->staged_writers_ -= staged_identifiers_.size() != 0;
             staged_identifiers_.clear();
         }
 
         /** Drops every version staged and not yet published, leaving the store as it was. */
         void rollback() noexcept {
             if (!store_) return;
+            store_->staged_writers_ -= staged_identifiers_.size() != 0;
             for (identifier_t const &identifier : staged_identifiers_) [[maybe_unused]]
                 bool const dropped = store_->drop_version_(identifier, generation_);
             staged_identifiers_.clear();
@@ -2740,6 +2853,10 @@ class snapshot_store {
     /** The newest stamp written onto any version here, read and raised only by whoever holds this
      *  store exclusively. */
     generation_t newest_stamped_ {0};
+
+    /** Transactions and publications holding uncommitted versions here, each claiming the keys it
+     *  stages and watches; changed only by whoever holds this store exclusively. */
+    std::size_t staged_writers_ {0};
 
     /** Nodes pruning emptied, linked through @c left, which committing transactions borrow for
      *  their next writes. Only a core whose staging relinks nodes ever fills it. */
@@ -2867,6 +2984,25 @@ class snapshot_store {
             if (!visible_at(version.committed, snapshot)) changed = true;
         });
         return changed;
+    }
+
+    /**
+     *  @brief Whether anything published over @p comparable after @p snapshot was taken, or a
+     *      generation other than @p generation holds it staged.
+     *  @param[in] claim @c watched_k for a key the caller only reads, which shares the key with
+     *      other watches and with nothing written.
+     */
+    template <typename comparable_type_>
+    [[nodiscard]] bool key_taken_since_(comparable_type_ const &comparable, generation_t snapshot,
+                                        generation_t generation,
+                                        presence_t claim = presence_t::present_k) const noexcept {
+        bool taken = false;
+        visit_versions_(comparable, [&](versioned_t const &version) noexcept {
+            if (version.committed != commit_stamp_t::uncommitted_k) taken |= !visible_at(version.committed, snapshot);
+            else if (version.generation != generation)
+                taken |= claim != presence_t::watched_k || version.presence != presence_t::watched_k;
+        });
+        return taken;
     }
 
     /**
@@ -3440,7 +3576,7 @@ class snapshot_store {
      *  object it lives in is about to stop speaking for anything. */
     snapshot_store(snapshot_store &&other) noexcept
         : entries_(std::move(other.entries_)), live_count_(other.live_count_), newest_stamped_(other.newest_stamped_),
-          spare_nodes_(std::exchange(other.spare_nodes_, nullptr)) {
+          staged_writers_(other.staged_writers_), spare_nodes_(std::exchange(other.spare_nodes_, nullptr)) {
         adopt_order_of_(other);
     }
 
@@ -3451,6 +3587,7 @@ class snapshot_store {
         adopt_order_of_(other);
         live_count_ = other.live_count_;
         newest_stamped_ = other.newest_stamped_;
+        staged_writers_ = other.staged_writers_;
         spare_nodes_ = std::exchange(other.spare_nodes_, nullptr);
         return *this;
     }
@@ -3866,6 +4003,9 @@ class snapshot_store {
     /**
      *  @brief Publishes @p value under a stamp of its own, then prunes what that hid.
      *  @param[in] value Element to write, moved into the store.
+     *
+     *  @par Statuses:
+     *  - @c write_conflict_k A staged transaction claims the key, so nothing was written.
      */
     status_t upsert(value_t &&value) noexcept {
         auto [identifier, status] = copy_safely<identifier_t>(mapping_key_or_itself<value_t>(value));
@@ -3902,6 +4042,9 @@ class snapshot_store {
      *      value. Must be @c noexcept.
      *  @note Probe and report are both answered at the newest published stamp, so an element a
      *      still-open transaction staged is neither a clash nor handed to @p callback_inserted.
+     *
+     *  @par Statuses:
+     *  - @c write_conflict_k A staged transaction claims the key, so nothing was written.
      */
     template <typename callback_inserted_type_ = no_op_t, typename callback_existing_type_ = no_op_t>
     status_t insert_if_missing(value_t &&value, callback_inserted_type_ &&callback_inserted = {},
@@ -4032,6 +4175,8 @@ class snapshot_store {
      *
      *  @par Statuses:
      *  - @c key_not_found_k Nothing was readable.
+     *  - @c write_conflict_k A staged transaction claims the key, so nothing was erased, though
+     *    @p callback_found already saw the element.
      */
     template <typename comparable_type_ = identifier_t, typename callback_found_type_ = no_op_t,
               typename callback_missing_type_ = no_op_t>
@@ -4081,7 +4226,8 @@ class snapshot_store {
      *  - @c operation_not_permitted_k Any transaction still holds a snapshot.
      */
     status_t clear() noexcept {
-        if (order_().open_snapshots() != 0) return operation_not_permitted_k;
+        // A publication holds no snapshot, but its staged versions are as much in the way
+        if (order_().open_snapshots() != 0 || staged_writers_ != 0) return operation_not_permitted_k;
         entries_.clear();
         live_count_ = 0;
         return success_k;
@@ -4387,9 +4533,12 @@ class snapshot_store {
         return opened->commit();
     }
 
-    /** Publishes @p versioned under a fresh stamp and prunes what it masked. Direct writes take a
-     *  generation of their own, so they never collide with a version an open transaction staged. */
+    /** Publishes @p versioned under a fresh stamp and prunes what it masked, refusing a key a
+     *  staged transaction claims. Direct writes take a generation of their own, so they never
+     *  collide with a version an open transaction staged. */
     status_t publish_directly_(identifier_t const &identifier, versioned_t &&versioned) noexcept {
+        if (staged_writers_ != 0 && key_taken_since_(identifier, newest_stamped_, absent_generation_k))
+            return status_t::write_conflict_k;
         generation_t const generation = next_generation_();
         versioned.generation = generation;
         if (failed(storage_shape_t::prepare(entries_, 1))) return out_of_memory_heap_k;

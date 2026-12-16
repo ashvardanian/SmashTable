@@ -7,6 +7,7 @@ Model checking for the protocols the stores promise, with [Spin](https://spinroo
 - `commit_order/`: the census of `basic_commit_order`, the buckets readers join, the floors they carry, and the mark.
 - `commit_order_publication.pml`: the word of landings and the watermark of `basic_commit_order`, with one version per committer.
 - `commit_order_steps.pml`: `basic_commit_order` as inlines, shared by every model that publishes commits or counts readers.
+- `key_claims.pml`: the keys a staged transaction claims over two partitions, and the count of staged writers beside them, against a publication, a direct write and a `clear`.
 - `locked_store.pml`: one shared mutex per call, and a reader inside it seeing a commit whole.
 - `partitioned_erase.pml`, `partitioned_erase.cpp`: a window write spanning every partition of `partitioned_store` under one stamp.
 - `partitioned_store.pml`: a cursor stepping past a store-wide write, and a commit over one partition beside them.
@@ -24,7 +25,11 @@ Model checking for the protocols the stores promise, with [Spin](https://spinroo
 
 ## What the models found
 
-- `validate_for_commit` holds a locked store's mutex exclusively until the publication, the rollback or the reset that follows: [`transaction_group/`](transaction_group/).
+- `validate_for_commit` holds a locked store's mutex exclusively until the publication, the rollback or the reset that follows, which a key only read needs and a claimed key does not: [`transaction_group/`](transaction_group/).
+- A key claimed from the stage to the publication refuses no commit, while a claim dropped once the stage returns loses an update the commit no longer looks for: [`transaction_group/two_pass.pml`](transaction_group/two_pass.pml).
+- A partitioned stage holds every partition it reaches, ascending: given back one at a time, a writer is refused by a stage that is about to unwind, and held in different orders, two stages deadlock: [`key_claims.pml`](key_claims.pml).
+- A publication leaves the count of staged writers when it drops its list of keys: counted out as it is stamped, a drop without a prune counts it out twice, and a direct write lands over a claimed key: [`key_claims.pml`](key_claims.pml).
+- A publication holds no snapshot, so `clear` asks after the staged writers as well, or it wipes a version about to be stamped: [`key_claims.pml`](key_claims.pml).
 - Two groups holding across their phases take the stores ascending, or they deadlock: [`transaction_group/`](transaction_group/).
 - A refused validation gives its hold straight back, and so do the stores asked before it: [`transaction_group/`](transaction_group/).
 - A store reclaims what it published before giving its hold up, since taking it back while later stores are held deadlocks two groups: [`transaction_group/`](transaction_group/).
@@ -46,6 +51,9 @@ Model checking for the protocols the stores promise, with [Spin](https://spinroo
 
 ## What is not covered
 
+- A `transaction_group` stages one store at a time, so a writer can be refused by the claim of a group that a later store then refuses; only the partitions of one store are held together.
+- `key_claims.pml` runs its second transaction under `sc` alone, since two overflow the budget under views.
+- A stage running out of memory half way through its claims is checked by no model.
 - A caller's own store offering only `commit` tears a group when a later participant refuses, and `whole_across_stores=true` is the assertion that shows it; no store here reaches that path.
 - The trees, the vectors and the single-writer stores are documented one-thread cores, and their staged batch is checked by the C++ tests in `test/batch_atomicity.hpp`, not by a model.
 - The GenMC clients spell their mutexes as one exchanged word rather than `spin_shared_mutex_t`, whose shape `spin_shared_mutex.pml` already checks.

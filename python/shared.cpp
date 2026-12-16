@@ -413,10 +413,10 @@ int raise_for(module_state_t *state, status_t status, PyObject *key) noexcept {
     // The three below say which of a validation's checks turned the transaction away, so a retry
     // loop can tell a race it will win next time from a read window it should narrow first.
     case status_t::write_conflict_k:
-        PyErr_SetString(state->write_conflict_error, "a key this transaction wrote was published over");
+        PyErr_SetString(state->write_conflict_error, "a key this transaction wrote was published over or is claimed");
         break;
     case status_t::read_conflict_k:
-        PyErr_SetString(state->read_conflict_error, "a key this transaction read was published over");
+        PyErr_SetString(state->read_conflict_error, "a key this transaction read was published over or is claimed");
         break;
     case status_t::phantom_conflict_k:
         PyErr_SetString(state->phantom_conflict_error, "a window this transaction read gained or lost a member");

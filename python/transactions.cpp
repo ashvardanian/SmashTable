@@ -665,8 +665,10 @@ static char const doc_stage[] =                                                 
     "\n"                                                                            //
     "Validate the transaction and reserve its pending writes without publishing.\n" //
     "\n"                                                                            //
-    "After staging, reads remain available but writes are refused. commit()\n"      //
-    "validates again, so a conflict can still prevent publication.\n"               //
+    "After staging, reads remain available but writes are refused. At the\n"        //
+    "stamped levels the stage claims every key written, and at 'snapshot'\n"        //
+    "every key watched, so only a window or a read above 'snapshot' can still\n"    //
+    "prevent publication.\n"                                                        //
     "If one participant refuses to stage, previously staged participants are\n"     //
     "rolled back and the group remains open with its pending writes retained.\n"    //
     "\n"                                                                            //

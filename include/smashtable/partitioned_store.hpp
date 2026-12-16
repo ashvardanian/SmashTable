@@ -1707,23 +1707,25 @@ class partitioned_store {
          */
         status_t stage() noexcept {
             settle_snapshot_();
+            // Every reached partition stays held until the stage lands or unwinds, so no writer
+            // meets the claims of a stage a later partition is about to refuse
+            hold_parts_(touched_);
             touched_partitions_t staged;
             status_t status = success_k;
             for (marked_partition_t reached = touched_.first_marked();
                  reached.presence == marked_presence_t::one_marked_k; reached = touched_.next_marked(reached.index)) {
-                writing_part_lock_t lock {store_->mutexes_[reached.index], store_->epochs_[reached.index].writes};
                 status = partitions_[reached.index].stage();
                 if (failed(status)) break;
                 staged.mark(reached.index);
             }
             if (succeeded(status)) {
                 staging_ = staging_t::staged_k;
+                release_parts_(touched_);
                 return status;
             }
 
-            hold_parts_(staged);
             status_t const unwound = rollback_parts_(staged);
-            release_parts_(staged);
+            release_parts_(touched_);
             if (failed(unwound)) {
                 [[maybe_unused]] status_t const discarded = reset();
                 return unwound;

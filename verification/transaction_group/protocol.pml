@@ -6,6 +6,8 @@
  *      @c locked_store with its own mutex.
  *
  *  Every participant staged in ascending store address and the staged prefix unwound on a refusal;
+ *  a stage that claims the key it writes, so a rival's stage and a direct write refuse over it,
+ *  where @c groups_write, and a key read at a serializable level, claimed by nobody, where not;
  *  a commit that asks every participant before any of them writes, where the stores split their
  *  commit, and one that commits in turn where they do not, which no store here does and only a
  *  caller's own store offering one-call commits can reach; and a participant that holds its store's
@@ -13,6 +15,7 @@
  *  behaves as that mutex does. Two groups and one writer.
  *
  *  - No lost update: at every publication the watched key still holds what the group watched.
+ *  - A claimed key refuses no commit, which publishes over it without asking after it again.
  *  - A caller reading a store after a refused commit never waits on its own lock.
  *  - Two groups holding across their phases never deadlock.
  *  - All or none, where the stores split their commit.
@@ -47,6 +50,9 @@
 #ifndef held_validation
 #define held_validation true
 #endif
+#ifndef claims_last
+#define claims_last true
+#endif
 #ifndef release_on_refusal
 #define release_on_refusal true
 #endif
@@ -76,6 +82,10 @@ int watch_seen[2 * stores];    // the version each group watched at its stage
 int stamp_of[2];               // the newest stamp each group drew, zero before it drew one
 #define at(group, store) ((group) * stores + (store))
 
+/** Whether a group's staged write claims its key in a store, which @c key_taken_since_ asks in
+ *  <tt>snapshot_store.hpp</tt>. With @c claims_last off, the claim ends as the stage returns. */
+#define claims(group, store) (groups_write && claims_last && staged_at[at(group, store)])
+
 /** One group: stages every participant in order, then commits or rolls back. */
 inline stage_and_commit(t) {
     byte position, reached, staged_count, held_through;
@@ -88,7 +98,8 @@ inline stage_and_commit(t) {
         lock(t, mutex(reached));
         if
         :: reached == 1 -> refused = true // the inner store's refusal, which it may answer any time
-        :: skip ->
+        :: claims(1 - t, reached) -> refused = true
+        :: !claims(1 - t, reached) ->
             load(t, watched(reached), order_relaxed, version);
             watch_seen[at(t, reached)] = version;
             staged_at[at(t, reached)] = true;
@@ -120,7 +131,8 @@ inline stage_and_commit(t) {
     :: split_commit ->
         // Commit, asking every participant before any writes, where a validation answering success
         // holds its store's lock until the publication: `transaction_group::validate_participants_`
-        // over `locked_store::transaction_t::validate_for_commit`.
+        // over `locked_store::transaction_t::validate_for_commit`. Only a key no claim holds is
+        // asked after again.
         for (position : 0 .. stores - 1) {
             reached = visited(t, position);
             if
@@ -130,7 +142,7 @@ inline stage_and_commit(t) {
                 load(t, watched(reached), order_relaxed, version);
                 unlock_shared(t, mutex(reached))
             fi;
-            if :: version != watch_seen[at(t, reached)] -> refused = true; break :: else fi
+            if :: !groups_write && version != watch_seen[at(t, reached)] -> refused = true; break :: else fi
         };
         if
         :: refused ->
@@ -268,11 +280,15 @@ done:
     finished++
 }
 
-/** A commit over the second store's watched key, under its unique lock, at any time. */
+/** A direct write of the second store's watched key, under its unique lock, at any time, refused
+ *  where a group claims the key. */
 inline overwrite(t) {
     int seen;
     lock(t, mutex(1));
-    read_modify_write(t, watched(1), order_relaxed, seen, seen + 1);
+    if
+    :: claims(0, 1) || claims(1, 1) -> skip
+    :: else -> read_modify_write(t, watched(1), order_relaxed, seen, seen + 1)
+    fi;
     unlock(t, mutex(1));
     finished++
 }

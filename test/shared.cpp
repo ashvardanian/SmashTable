@@ -1293,7 +1293,8 @@ static void test_dynamic_transaction_group_commits_kinds_under_one_stamp() {
     expect_true(holds_at(values, group.commit_stamp(), 1) && holds_at(edges, group.commit_stamp(), 7));
 }
 
-/** A conflict in one participant refuses the commit before any participant publishes. */
+/** A conflict in one participant refuses the group at its stage, before any participant publishes,
+ *  and leaves it retryable. */
 static void test_dynamic_transaction_group_conflict_publishes_nothing() {
     grouped_order_t order;
     grouped_map_t values {order};
@@ -1308,24 +1309,47 @@ static void test_dynamic_transaction_group_conflict_publishes_nothing() {
     expect_equal(watching->watch(5), success_k);
     expect_equal(watching->upsert(grouped_member_t {1u, 100}), success_k);
     expect_equal(writing->upsert(std::uint64_t {7}), success_k);
-    expect_equal(group.stage(), success_k);
 
-    // The watched key moves between the stage and the commit, from outside the group.
-    {
-        auto [interloper, interloper_status] = values.transaction();
-        if (!expect_equal(interloper_status, success_k)) return;
-        expect_equal(interloper.upsert(grouped_member_t {5u, 500}), success_k);
-        expect_equal(interloper.stage(), success_k);
-        expect_equal(interloper.commit(), success_k);
-    }
+    // An interloper staged over the watched key claims it, from outside the group.
+    auto [interloper, interloper_status] = values.transaction();
+    if (!expect_equal(interloper_status, success_k)) return;
+    expect_equal(interloper.upsert(grouped_member_t {5u, 500}), success_k);
+    expect_equal(interloper.stage(), success_k);
 
     generation_t const published = order.published_stamp();
-    expect_equal(group.commit(), read_conflict_k);
+    expect_equal(group.stage(), read_conflict_k);
     expect_equal(order.published_stamp(), published, "a refused group draws no stamp");
     expect_true(!holds_at(values, published, 1) && !holds_at(edges, published, 7));
-    expect_equal(group.staging(), staging_t::staged_k);
+    expect_equal(group.staging(), staging_t::pending_k);
     expect_equal(group.participants_count(), std::size_t {2});
-    expect_equal(group.rollback(), success_k);
+
+    // The refused stage gave back its claims, so the group lands once the interloper leaves.
+    expect_equal(interloper.rollback(), success_k);
+    expect_equal(group.stage(), success_k);
+    expect_equal(group.commit(), success_k);
+    expect_true(holds_at(values, group.commit_stamp(), 1) && holds_at(edges, group.commit_stamp(), 7));
+
+    // Above `snapshot` no watch is claimed, so a write landing between the stage and the commit is
+    // what the commit refuses, publishing nothing and staying staged.
+    using serializable_map_t = partitioned_store<serializable_avl_map<std::uint64_t, int>>;
+    using serializable_member_t = serializable_map_t::value_t;
+    serializable_map_t::order_t serializable_order;
+    serializable_map_t serializable_values {serializable_order};
+    auto [serializable_group, serializable_group_status] =
+        dynamic_transaction_group<serializable_map_t>::make(serializable_order);
+    if (!expect_equal(serializable_group_status, success_k)) return;
+    auto const [reading, reading_status] = serializable_group.join(serializable_values);
+    if (!expect_equal(reading_status, success_k)) return;
+    expect_equal(reading->watch(5), success_k);
+    expect_equal(reading->upsert(serializable_member_t {1u, 100}), success_k);
+    expect_equal(serializable_group.stage(), success_k);
+    expect_equal(serializable_values.upsert(serializable_member_t {5u, 500}), success_k);
+    generation_t const serializable_published = serializable_order.published_stamp();
+    expect_equal(serializable_group.commit(), read_conflict_k);
+    expect_equal(serializable_order.published_stamp(), serializable_published, "a refused commit draws no stamp");
+    expect_true(!holds_at(serializable_values, serializable_published, 1));
+    expect_equal(serializable_group.staging(), staging_t::staged_k);
+    expect_equal(serializable_group.rollback(), success_k);
 }
 
 /** More stores of one kind than a type would list join one group, and their transactions stay put
@@ -1465,7 +1489,7 @@ static void test_dynamic_group_allocates_nothing_once_warm() {
     expect_true(holds_at(values, last_stamp, 1) && holds_at(edges, last_stamp, 7));
 }
 
-/** A commit an interloper refuses is retried after a reset, and the retry allocates nothing. */
+/** A stage an interloper refuses is retried after a reset, and the retry allocates nothing. */
 static void test_dynamic_group_allocates_nothing_across_retries() {
     constexpr std::size_t warm_rounds_k = 2, counted_rounds_k = 8;
     grouped_order_t order;
@@ -1479,21 +1503,21 @@ static void test_dynamic_group_allocates_nothing_across_retries() {
         bool passed = succeeded(group.reset());
         auto const [first_attempt, first_attempt_status] = group.join(values);
         passed = passed && succeeded(first_attempt_status) && succeeded(first_attempt->watch(5)) &&
-                 succeeded(first_attempt->upsert(grouped_member_t {1u, static_cast<int>(round)})) &&
-                 succeeded(group.stage());
+                 succeeded(first_attempt->upsert(grouped_member_t {1u, static_cast<int>(round)}));
         std::size_t spent = test_run.nothrow_allocations.load() - before;
 
-        // The watched key moves between the stage and the commit, from outside the group.
-        {
-            auto [interloper, interloper_status] = values.transaction();
-            if (!expect_equal(interloper_status, success_k)) return;
-            expect_equal(interloper.upsert(grouped_member_t {5u, static_cast<int>(round)}), success_k);
-            expect_equal(interloper.stage(), success_k);
-            expect_equal(interloper.commit(), success_k);
-        }
+        // An interloper staged over the watched key claims it, from outside the group.
+        auto [interloper, interloper_status] = values.transaction();
+        if (!expect_equal(interloper_status, success_k)) return;
+        expect_equal(interloper.upsert(grouped_member_t {5u, static_cast<int>(round)}), success_k);
+        expect_equal(interloper.stage(), success_k);
 
         before = test_run.nothrow_allocations.load();
-        passed = passed && group.commit() == read_conflict_k && succeeded(group.reset());
+        passed = passed && group.stage() == read_conflict_k && succeeded(group.reset());
+        spent += test_run.nothrow_allocations.load() - before;
+        expect_equal(interloper.rollback(), success_k);
+
+        before = test_run.nothrow_allocations.load();
         auto const [second_attempt, second_attempt_status] = group.join(values);
         passed = passed && succeeded(second_attempt_status) && second_attempt == first_attempt &&
                  succeeded(second_attempt->watch(5)) &&

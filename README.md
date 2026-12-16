@@ -218,7 +218,9 @@ Separating the fallible phase from the applying phase is what lets independent t
 `stage` is where a conflict or an allocation failure normally surfaces.
 Between the two the participants take no more writes: `ids[43] = 'dave'` after `stage()` raises `StateError`, since staging already reserved and validated what the transaction would change.
 A read still answers.
-`commit` validates again and can still refuse, because a watched key may be committed over while the group sits staged.
+At the stamped levels `stage` also claims every key the transaction writes, and at `snapshot` every key it watches: until it commits or rolls back, another writer's `stage()` or direct write of such a key raises `ConflictError`.
+So `commit` can refuse only over a window it read or a read above `snapshot`.
+Below the stamped levels, `commit` validates again and can still refuse, because a watched key may be committed over while the group sits staged.
 A group of two or more containers is asked in full before any of them writes, so a refusal publishes nothing and leaves the group staged and retryable.
 A lone participant commits in one call, having nothing to tear against.
 Every participant keeps what it validated held until it publishes, so nothing moves between the two passes and the second cannot refuse.
@@ -750,6 +752,8 @@ auto const [window, window_status] = store.vacuum(lower, upper); // ordered core
 `snapshot_store<Core>` is the sibling that fixes a transaction's reads to one instant, and it is where [multi-version concurrency control](https://en.wikipedia.org/wiki/Multiversion_concurrency_control) is at its most literal here: a transaction draws a snapshot when it opens, every read is answered from the newest version at or below that snapshot, and a writer never overwrites what a reader can still name.
 It rebinds the same cores, exports `snapshot_avl_set`, `_avl_map`, `_wb_set`, `_wb_map`, `_hash_set` and `_hash_map`, and publishes `isolation_k == snapshot_k`.
 A repeated read returns what it first saw, a repeated range admits no phantoms, and neither holds in its sibling.
+Staging claims keys: a staged transaction's versions, and at `snapshot_k` the uncommitted watch it files over each key it watched without writing, refuse every other writer of those keys until it commits or rolls back, while readers and other watchers pass.
+So a commit after a successful stage can still fail over a window or a read no claim holds, never over a key it claimed.
 
 The same template answers at three levels, selected by a second parameter rather than by a second implementation, and each has aliases of its own:
 

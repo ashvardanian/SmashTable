@@ -246,7 +246,7 @@ def test_a_refused_commit_applied_nothing(sharing, drive_threads):
     so an unwatched rewrite is refused here and accepted below. How many refusals a run draws is the
     scheduler's to decide - pinned to one core the writers serialize and a legitimate run refuses
     nobody - so the count is not asserted here. That a refusal happens at all, and publishes
-    nothing when it does, is pinned by `test_a_commit_refused_after_staging_applied_nothing`
+    nothing when it does, is pinned by `test_a_write_between_stage_and_commit_is_refused`
     against a fixed schedule.
 
     Regression: a sharded snapshot commit once published its partitions and then reported a
@@ -282,17 +282,14 @@ def test_a_refused_commit_applied_nothing(sharing, drive_threads):
 
 
 @pytest.mark.parametrize("sharing", SHARING_MODES)
-def test_a_commit_refused_after_staging_applied_nothing(sharing):
-    """A write landing between `stage` and `commit` refuses the commit and leaves it unpublished.
+def test_a_write_between_stage_and_commit_is_refused(sharing):
+    """A write landing between `stage` and `commit` is refused, so the commit cannot be.
 
-    The window the two-phase commit opens is what makes this a schedule rather than a race: the
-    stage succeeds because nothing has moved yet, and the outside write lands before the commit
-    reads the store again. Both halves of the threaded sibling's contract - that a refusal comes,
-    and that it publishes nothing - hold here without a thread.
+    Staging claims every key it writes until the commit or a rollback, which turns the window the
+    two-phase commit opens into a schedule rather than a race: the outsider is refused at once.
 
     The outsider takes the *last* key on purpose. Keys map to partitions in order, so a regression
-    that published each partition before validating the next would refuse on partition 0 having
-    published nothing, and a conflict on the first key could not tell the two apart.
+    that claimed only the first partition would let it through.
     """
     keys = list(range(8))
     container = make(st.SortedMap, "int", isolation="snapshot", sharing=sharing)
@@ -305,9 +302,8 @@ def test_a_commit_refused_after_staging_applied_nothing(sharing):
         view[key] = 50
     group.stage()
 
-    container[keys[-1]] = 999
     with pytest.raises(st.WriteConflictError):
-        group.commit()
+        container[keys[-1]] = 999
+    group.commit()
 
-    assert container[keys[-1]] == 999, "the outside write is the one that stands"
-    assert all(container[key] == -1 for key in keys[:-1]), "a refused commit published part of itself"
+    assert all(container[key] == 50 for key in keys), "a refused write landed over a staged key"

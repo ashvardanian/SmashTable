@@ -1476,15 +1476,28 @@ class counting_mutex_t {
 
   public:
     static inline std::atomic<std::size_t> acquisitions {0};
+    static inline std::atomic<std::size_t> held_now {0};
+    static inline std::atomic<std::size_t> held_most {0};
 
-    static void reset() noexcept { acquisitions.store(0, std::memory_order_relaxed); }
+    static void reset() noexcept {
+        acquisitions.store(0, std::memory_order_relaxed);
+        held_most.store(0, std::memory_order_relaxed);
+    }
     static std::size_t taken() noexcept { return acquisitions.load(std::memory_order_relaxed); }
+
+    /** The most partitions held exclusively at once since the last @c reset. */
+    static std::size_t most_held() noexcept { return held_most.load(std::memory_order_relaxed); }
 
     void lock() noexcept {
         acquisitions.fetch_add(1, std::memory_order_relaxed);
         held_.lock();
+        std::size_t const now = held_now.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (now > held_most.load(std::memory_order_relaxed)) held_most.store(now, std::memory_order_relaxed);
     }
-    void unlock() noexcept { held_.unlock(); }
+    void unlock() noexcept {
+        held_now.fetch_sub(1, std::memory_order_relaxed);
+        held_.unlock();
+    }
     void lock_shared() noexcept {
         acquisitions.fetch_add(1, std::memory_order_relaxed);
         held_.lock_shared();
@@ -1606,6 +1619,23 @@ static void test_lock_cost_reset_locks_only_reached_partitions() {
     counting_mutex_t::reset();
     expect_equal(transaction.reset(), success_k);
     expect_equal(counting_mutex_t::taken(), 1u, "only the reached partition holds anything to discard");
+
+    // A stage a later partition refuses holds every reached partition until it unwinds, so no
+    // writer meets the claims it files in the earlier ones on the way.
+    auto [holder, holder_status] = store.transaction();
+    if (!expect_equal(holder_status, success_k)) return;
+    expect_equal(holder.upsert(trivial_id_to_member<counted_member_t>(255)), success_k);
+    expect_equal(holder.stage(), success_k);
+    auto [spanning, spanning_status] = store.transaction();
+    if (!expect_equal(spanning_status, success_k)) return;
+    for (trivial_id_t identifier = 0; identifier != 256; ++identifier)
+        expect_equal(spanning.upsert(trivial_id_to_member<counted_member_t>(identifier)), success_k);
+    counting_mutex_t::reset();
+    expect_equal(spanning.stage(), status_t::write_conflict_k);
+    expect_equal(counting_mutex_t::most_held(), counted_snapshot_map_t::partitions_k,
+                 "a refused stage gave a partition back before it unwound");
+    expect_equal(holder.reset(), success_k);
+    expect_equal(spanning.reset(), success_k);
 
     // Every partition reads at the snapshot the reset drew, the unreached ones included.
     expect_equal(store.upsert(trivial_id_to_member<counted_member_t>(2)), success_k);
