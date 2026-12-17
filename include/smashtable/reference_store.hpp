@@ -163,6 +163,7 @@ class reference_store {
     using entry_set_t = std::set< //
         versioned_entry_t, versioned_comparator_t, entry_allocator_t>;
     using entry_iterator_t = typename entry_set_t::iterator;
+    using entry_const_iterator_t = typename entry_set_t::const_iterator;
 
     using watches_allocator_t =
         typename std::allocator_traits<allocator_t>::template rebind_alloc<watched_identifier_t>;
@@ -341,34 +342,45 @@ class reference_store {
         }
 
         /**
-         *  @brief Hands @p callback every element this transaction reads, in the container's order.
+         *  @brief Hands @p callback every element this transaction reads between two positions on
+         *      each side, in the container's order.
          *
          *  Both sides are ordered sets, so they are merged as the walk goes rather than
-         *  concatenated - which is what an ordinal needs and what the unordered @c for_each cannot
-         *  promise. A key this transaction touched is answered from its own staged version, and the
-         *  committed side skips whatever @c changes_ already speaks for, so no key repeats.
+         *  concatenated - which is what a range and an ordinal need and what the unordered
+         *  @c for_each cannot promise. A key this transaction touched is answered from its own
+         *  staged version, and the committed side skips whatever @c changes_ already speaks for,
+         *  so no key repeats.
          *
          *  @param[in] callback Callback invoked for each element. Must be @c noexcept.
+         *  @note A callback answering @c walk_control_t stops the walk where it says to.
          */
         template <typename callback_type_>
-        void for_each_ordered_(callback_type_ &&callback) const noexcept {
-            auto const &store = store_ref();
+        void merge_between_(entry_const_iterator_t staged, entry_const_iterator_t staged_end,
+                            entry_const_iterator_t committed, entry_const_iterator_t committed_end,
+                            callback_type_ &&callback) const noexcept {
             auto const ordering = changes_.key_comp();
-            auto staged = changes_.begin();
-            auto committed = store.entries_.begin();
-
-            while (staged != changes_.end() || committed != store.entries_.end()) {
-                if (committed == store.entries_.end() ||
-                    (staged != changes_.end() && ordering.per_key_compare(*staged, *committed))) {
-                    if (staged->presence == presence_t::present_k) callback(staged->payload);
+            while (staged != staged_end || committed != committed_end) {
+                if (committed == committed_end ||
+                    (staged != staged_end && ordering.per_key_compare(*staged, *committed))) {
+                    if (staged->presence == presence_t::present_k &&
+                        hand_over(callback, staged->payload) == walk_control_t::halt_k)
+                        return;
                     ++staged;
                     continue;
                 }
                 if (visible_now(committed->committed) && committed->presence == presence_t::present_k &&
-                    changes_.find(committed->payload) == changes_.end())
-                    callback(committed->payload);
+                    changes_.find(committed->payload) == changes_.end() &&
+                    hand_over(callback, committed->payload) == walk_control_t::halt_k)
+                    return;
                 ++committed;
             }
+        }
+
+        /** Hands @p callback every element this transaction reads, in the container's order. */
+        template <typename callback_type_>
+        void for_each_ordered_(callback_type_ &&callback) const noexcept {
+            auto const &entries = store_ref().entries_;
+            merge_between_(changes_.begin(), changes_.end(), entries.begin(), entries.end(), callback);
         }
 
       public:
@@ -815,7 +827,8 @@ class reference_store {
 
         /**
          *  @brief Iterates over all entries in the range [ @p lower, @p upper), including
-         *      transaction changes. Degrades to @c equal_range() if @p lower equals @p upper.
+         *      transaction changes. The two sides are merged as the walk goes, so the output is
+         *      sorted however they interleave.
          *
          *  @param[in] lower Lower bound of the range (inclusive).
          *  @param[in] upper Upper bound of the range (exclusive).
@@ -825,22 +838,10 @@ class reference_store {
         template <typename lower_type_ = identifier_t, typename upper_type_ = identifier_t,
                   typename callback_type_ = no_op_t>
         status_t range(lower_type_ &&lower, upper_type_ &&upper, callback_type_ &&callback = {}) const noexcept {
-            // First, iterate over local changes
-            auto lower_internal = changes_.lower_bound(std::forward<lower_type_>(lower));
-            auto upper_internal = changes_.lower_bound(std::forward<upper_type_>(upper));
-            for (auto staged = lower_internal; staged != upper_internal; ++staged) {
-                if (staged->presence != presence_t::present_k) continue;
-                if (hand_over(callback, staged->payload) == walk_control_t::halt_k) return success_k;
-            }
-
-            // Then, iterate over external store, skipping entries that were modified or deleted locally
-            return store_ref().range(std::forward<lower_type_>(lower), std::forward<upper_type_>(upper),
-                                     [&](value_t const &external_element) noexcept {
-                                         // A key changed locally was already handed over above
-                                         if (changes_.find(external_element) != changes_.end())
-                                             return walk_control_t::resume_k;
-                                         return hand_over(callback, external_element);
-                                     });
+            auto const &entries = store_ref().entries_;
+            merge_between_(changes_.lower_bound(lower), changes_.lower_bound(upper), entries.lower_bound(lower),
+                           entries.lower_bound(upper), callback);
+            return success_k;
         }
 
         /**
@@ -866,14 +867,10 @@ class reference_store {
             std::size_t visible_index = 0;
             bool found = false;
             for_each_ordered_([&](value_t const &element) noexcept {
-                // The merge has no early exit, so the answer guards itself against every element after it.
-                if (found) return;
-                if (visible_index == ordinal) {
-                    callback_found(element);
-                    found = true;
-                    return;
-                }
-                ++visible_index;
+                if (visible_index++ != ordinal) return walk_control_t::resume_k;
+                callback_found(element);
+                found = true;
+                return walk_control_t::halt_k;
             });
             if (!found) callback_missing();
             return success_k;

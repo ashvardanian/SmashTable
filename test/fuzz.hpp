@@ -67,6 +67,20 @@ fuzz_snapshot_t fuzz_snapshot_of(store_type_ &store) noexcept {
     return taken;
 }
 
+/** The key and then the value of every member in [ @p lower, @p upper ), in the order the walk
+ *  hands them over, so two walks agree only when their order does. */
+template <typename readable_type_>
+std::vector<std::size_t> fuzz_walk_of(readable_type_ const &readable, trivial_id_t lower, trivial_id_t upper) {
+    std::vector<std::size_t> walked;
+    expect_equal(readable.range(trivial_key_t {lower}, trivial_key_t {upper},
+                                [&](auto const &member) noexcept {
+                                    walked.push_back(member.key.unique_id);
+                                    walked.push_back(std::size_t(member.mapped));
+                                }),
+                 success_k);
+    return walked;
+}
+
 #pragma endregion Shared Fixtures
 
 #pragma region One Engine Against the Oracle
@@ -140,6 +154,10 @@ void test_random_writes_match_the_oracle() {
         if (!expect_equal(engine_sees_status, success_k)) return;
         if (!expect_equal(oracle_sees_status, success_k)) return;
         expect_equal(engine_sees, oracle_sees, "a transaction disagreed with the oracle about its own view");
+        if constexpr (a_store_with_transaction_range<store_t>)
+            expect_equal(fuzz_walk_of(engine_transaction, 0, fuzz_keyspace_k),
+                         fuzz_walk_of(oracle_transaction, 0, fuzz_keyspace_k),
+                         "a transaction walked its members in another order than the oracle");
 
         expect_equal(engine_transaction.stage(), success_k);
         expect_equal(oracle_transaction.stage(), success_k);
@@ -284,14 +302,21 @@ void test_random_windows_match_the_oracle() {
 
         // A window drawn from the same keyspace, so it usually holds something rather than testing
         // that an empty range erases nothing.
+        trivial_id_t const first = trivial_id_t(generator() % fuzz_keyspace_k);
+        trivial_id_t const second = trivial_id_t(generator() % fuzz_keyspace_k);
+        trivial_id_t const lower = first < second ? first : second;
+        trivial_id_t const upper = first < second ? second : first;
+        expect_equal(fuzz_walk_of(engine_transaction, lower, upper), fuzz_walk_of(oracle_transaction, lower, upper),
+                     "a transaction walked a window in another order than the oracle");
         if ((generator() % 2) == 0) {
-            trivial_id_t const first = trivial_id_t(generator() % fuzz_keyspace_k);
-            trivial_id_t const second = trivial_id_t(generator() % fuzz_keyspace_k);
-            trivial_key_t const lower {first < second ? first : second};
-            trivial_key_t const upper {first < second ? second : first};
-            expect_equal(engine_transaction.erase_range(lower, upper, no_op_t {}), success_k);
-            expect_equal(oracle_transaction.erase_range(lower, upper, no_op_t {}), success_k);
+            expect_equal(engine_transaction.erase_range(trivial_key_t {lower}, trivial_key_t {upper}, no_op_t {}),
+                         success_k);
+            expect_equal(oracle_transaction.erase_range(trivial_key_t {lower}, trivial_key_t {upper}, no_op_t {}),
+                         success_k);
         }
+        expect_equal(fuzz_walk_of(engine_transaction, 0, fuzz_keyspace_k),
+                     fuzz_walk_of(oracle_transaction, 0, fuzz_keyspace_k),
+                     "a transaction walked its members in another order than the oracle");
 
         expect_equal(engine_transaction.stage(), success_k);
         expect_equal(oracle_transaction.stage(), success_k);
@@ -301,6 +326,8 @@ void test_random_windows_match_the_oracle() {
         expect_equal(engine.size(), oracle.size(), "a window mutator left the two holding different counts");
         expect_equal(fuzz_snapshot_of(engine), fuzz_snapshot_of(oracle),
                      "a window mutator left the two holding different contents");
+        expect_equal(fuzz_walk_of(engine, 0, fuzz_keyspace_k), fuzz_walk_of(oracle, 0, fuzz_keyspace_k),
+                     "a store walked its members in another order than the oracle");
     }
 }
 

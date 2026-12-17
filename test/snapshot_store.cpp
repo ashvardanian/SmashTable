@@ -1090,6 +1090,25 @@ static void test_transaction_range_is_sorted() {
     std::vector<int> const expected_values {10, 20, 22, 20, 10, 10, 20};
     expect_true(values == expected_values);
 
+    // A walk stopped after two members has met the two smallest, not the two it wrote.
+    std::vector<trivial_id_t> page;
+    expect_equal(writer.range(trivial_key_t {0}, trivial_key_t {10},
+                              [&](auto const &member) noexcept {
+                                  page.push_back(member.key.unique_id);
+                                  return page.size() == 2 ? walk_control_t::halt_k : walk_control_t::resume_k;
+                              }),
+                 success_k);
+    std::vector<trivial_id_t> const expected_page {0, 1};
+    expect_true(page == expected_page);
+
+    // Both bounds fall on staged keys, the lower one included and the upper one not.
+    std::vector<trivial_id_t> bounded;
+    expect_equal(writer.range(trivial_key_t {2}, trivial_key_t {9},
+                              [&](auto const &member) noexcept { bounded.push_back(member.key.unique_id); }),
+                 success_k);
+    std::vector<trivial_id_t> const expected_bounded {2, 3, 4, 8};
+    expect_true(bounded == expected_bounded);
+
     // A window that opens on a staged key and closes inside the committed ones stays sorted too.
     std::vector<trivial_id_t> window;
     expect_equal(writer.range(trivial_key_t {1}, trivial_key_t {5},
@@ -4059,6 +4078,8 @@ int main(int argc, char **argv) {
                   test_transaction_range_is_sorted<snapshot_avl_map_t>);
     run_test_case("test_transaction_range_is_sorted<snapshot_wb_map_t>",
                   test_transaction_range_is_sorted<snapshot_wb_map_t>);
+    run_test_case("test_transaction_range_is_sorted<reference_avl_map_t>",
+                  test_transaction_range_is_sorted<reference_avl_map_t>);
 
     run_test_case("test_publication_is_all_or_nothing<snapshot_avl_map_t>",
                   test_publication_is_all_or_nothing<snapshot_avl_map_t>);
