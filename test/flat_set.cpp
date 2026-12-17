@@ -56,6 +56,17 @@ template <typename value_type_>
     else return left == right;
 }
 
+/** The element shapes a flat set can hold, which the shared cases run over. */
+using trivial_set_t =
+    basic_flat_set<trivial_key_t, std::less<trivial_key_t>, serial_row_kit_t, std::allocator<trivial_key_t>>;
+using tracking_set_t = basic_flat_set<trivial_key_t, stateful_comparator_t, serial_row_kit_t, stateful_allocator_t>;
+using composite_set_t =
+    basic_flat_set<composite_key_t, composite_key_compare_t, serial_row_kit_t, std::allocator<composite_key_t>>;
+using heavy_set_t = basic_flat_set<heavy_key_t, std::less<void>, serial_row_kit_t, std::allocator<heavy_key_t>>;
+using native_set_t = basic_flat_set<std::uint64_t>;
+using budgeted_set_t =
+    basic_flat_set<budgeted_key_t, std::less<void>, serial_row_kit_t, std::allocator<budgeted_key_t>>;
+
 #pragma endregion Element Types
 
 #pragma region Suites
@@ -169,43 +180,6 @@ void test_refused_allocation() {
     expect_equal(moved.rank(std::uint64_t {2}), 1u);
 }
 
-/** The suites every associative container answers, over the element shapes a flat set can hold. */
-void test_shared_suites() {
-    using trivial_set_t =
-        basic_flat_set<trivial_key_t, std::less<trivial_key_t>, serial_row_kit_t, std::allocator<trivial_key_t>>;
-    using tracking_set_t = basic_flat_set<trivial_key_t, stateful_comparator_t, serial_row_kit_t, stateful_allocator_t>;
-    using composite_set_t =
-        basic_flat_set<composite_key_t, composite_key_compare_t, serial_row_kit_t, std::allocator<composite_key_t>>;
-    using heavy_set_t = basic_flat_set<heavy_key_t, std::less<void>, serial_row_kit_t, std::allocator<heavy_key_t>>;
-    using native_set_t = basic_flat_set<std::uint64_t>;
-
-    check_empty_container_operations<trivial_set_t>();
-    check_empty_container_operations<tracking_set_t>();
-    check_empty_container_operations<native_set_t>();
-    check_single_element_operations<trivial_set_t>();
-    check_single_element_operations<heavy_set_t>();
-    check_basic_insertion_patterns<trivial_set_t>();
-    check_basic_insertion_patterns<native_set_t>();
-    check_bulk_insertion_from_iterators<trivial_set_t>();
-    check_bulk_insertion_from_iterators<heavy_set_t>();
-    check_range_query_head_state<trivial_set_t>();
-    check_range_query_head_state<native_set_t>();
-    check_erase_range_head_state<trivial_set_t>();
-    check_erase_range_head_state<native_set_t>();
-    check_heterogeneous_composite_find<composite_set_t>();
-    check_heterogeneous_heavy_string_view_find<heavy_set_t>();
-}
-
-/** Every range modifier refused at every point it asks for memory or copies an element leaves the
- *  set as it was. */
-void test_batch_is_all_or_nothing() {
-    using ledger_set_t = basic_flat_set<trivial_key_t, less_t, serial_row_kit_t, stateful_allocator_t>;
-    check_every_offered_surface<ledger_set_t>(
-        [](allocation_ledger_t &ledger) noexcept { return ledger_set_t(less_t {}, stateful_allocator_t(1, ledger)); });
-    check_batch_refuses_copies_whole<
-        basic_flat_set<budgeted_key_t, std::less<void>, serial_row_kit_t, std::allocator<budgeted_key_t>>>();
-}
-
 /** One predicate sweep keeps the survivors ordered and yields each removed element in turn. */
 void test_erase_if_keeps_order() {
     basic_flat_set<std::uint64_t> set;
@@ -247,9 +221,15 @@ int main(int argc, char **argv) {
     run_test_case("test_kit(row_kit_t::powervsx_k)", test_kit, row_kit_t::powervsx_k);
     run_test_case("test_kit(row_kit_t::v128_k)", test_kit, row_kit_t::v128_k);
     run_test_case("test_refused_allocation", test_refused_allocation);
-    run_test_case("test_shared_suites", test_shared_suites);
 
-    run_test_case("test_batch_is_all_or_nothing", test_batch_is_all_or_nothing);
+    run_store_cases<trivial_set_t>("trivial_set_t");
+    run_store_cases<tracking_set_t>("tracking_set_t");
+    run_store_cases<composite_set_t>("composite_set_t");
+    run_store_cases<heavy_set_t>("heavy_set_t");
+    run_store_cases<native_set_t>("native_set_t");
+    run_container_case("test_batch_is_all_or_nothing", "budgeted_set_t",
+                       check_batch_refuses_copies_whole<budgeted_set_t>);
+
     run_test_case("test_erase_if_keeps_order", test_erase_if_keeps_order);
 
     return finish_test_run();

@@ -202,6 +202,8 @@ python -X faulthandler -m pytest -x -k "SortedMap and str"                      
 A C++ case is a `void` function, or one returning `case_result_t` when it may skip, that `main` runs as `run_test_case("<label>", function, arguments...)`.
 It takes no settings or context, as the run is `test_run`, and it skips only by returning `case_result_t::skipped(reason)`, with a reason like `needs row_kit_t::haswell_k` or `no GPU device`.
 A label spells the code it runs, so it greps to its source: the test function as written, with its template arguments, in call notation when `main` passes a runtime choice, as `test_watch_on_erased_key_can_commit`, `test_reader_holds_its_stamp<strict_serializable_avl_map_t>` and `test_kit(row_kit_t::neon_k)`.
+A check more than one container answers is listed once, in `test/surfaces.hpp` or in `run_unordered_cases` of `test/unordered.hpp`, behind the concept it needs.
+Each container's file then calls `run_store_cases<container_t>("container_t")` once per type, and keeps only the checks of that container's internals.
 So `SMASHTABLE_FILTER='^test_reader_holds_its_stamp<'` runs one behaviour over every store, and `SMASHTABLE_FILTER='row_kit_t::neon_k'` one kit.
 Every `main` is the same three steps, as `start_test_run` prints the machine before the settings:
 

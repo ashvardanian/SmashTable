@@ -998,7 +998,8 @@ void check_single_element_operations() {
 
 /** Tests insertion in ascending, descending, and random order */
 template <typename container_type_>
-void check_basic_insertion_patterns(std::size_t size = 100) {
+void check_basic_insertion_patterns() {
+    std::size_t const size = 100;
 
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
@@ -1039,7 +1040,8 @@ void check_basic_insertion_patterns(std::size_t size = 100) {
 
 /** Tests bulk insertion via @b move iterators */
 template <typename container_type_>
-void check_bulk_insertion_from_iterators(std::size_t size = 100) {
+void check_bulk_insertion_from_iterators() {
+    std::size_t const size = 100;
 
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
@@ -1135,7 +1137,8 @@ void check_bulk_upsert_with_duplicates() {
 
 /** Tests range queries on committed HEAD state */
 template <typename container_type_>
-void check_range_query_head_state(std::size_t size = 100) {
+void check_range_query_head_state() {
+    std::size_t const size = 100;
 
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
@@ -1183,7 +1186,8 @@ void check_range_query_head_state(std::size_t size = 100) {
 
 /** Tests @c erase_range on committed HEAD state */
 template <typename container_type_>
-void check_erase_range_head_state(std::size_t size = 100) {
+void check_erase_range_head_state() {
+    std::size_t const size = 100;
 
     using container_t = container_type_;
     using member_t = typename container_t::value_type;

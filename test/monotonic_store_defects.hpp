@@ -10,6 +10,7 @@
 #include <utility> // `std::move`
 
 #include "fixtures.hpp"
+#include "reference_store_defects.hpp"
 
 namespace ashvardanian::smashtable::test {
 
@@ -320,7 +321,8 @@ void check_vacuum_spares_staged_versions() {
 
     auto const [reclaimed, reclaimed_status] = container.vacuum();
     if (!expect_equal(reclaimed_status, success_k)) return;
-    expect_equal(reclaimed, 0);
+    // A tombstone filed on its own goes at once; one inside the key's chain waits for the commit
+    expect_equal(reclaimed, files_versions_apart<container_t> ? 1u : 0u);
 
     expect_equal(rewriting.commit(), success_k);
     expect_equal(container.size(), 1);
@@ -477,8 +479,11 @@ void check_insert_reports_key_already_exists() {
     auto [transaction, status] = container.transaction();
     if (!expect_equal(status, success_k)) return;
     expect_equal(transaction.insert(trivial_id_to_member<member_t>(1, 9)), status_t::key_already_exists_k);
+    expect_equal(transaction.insert(trivial_id_to_member<member_t>(2, 2)), success_k);
+    expect_equal(transaction.insert(trivial_id_to_member<member_t>(2, 9)), status_t::key_already_exists_k,
+                 "a key the transaction wrote itself is taken as well");
 
-    if constexpr (std::is_copy_constructible_v<member_t>) {
+    if constexpr (std::is_copy_constructible_v<member_t> && a_collection_with_batch_insert<container_t>) {
         member_t const batch[] = {trivial_id_to_member<member_t>(1, 9), trivial_id_to_member<member_t>(2, 2)};
         expect_equal(container.insert(batch, batch + 2), status_t::key_already_exists_k);
     }
@@ -618,6 +623,7 @@ void test_clear_refuses_while_staged() {
     expect_equal(container.clear(), status_t::operation_not_permitted_k);
 
     expect_equal(writer.rollback(), success_k);
+    expect_equal(container.size(), 0u);
     expect_equal(container.clear(), success_k);
 }
 

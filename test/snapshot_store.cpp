@@ -33,11 +33,10 @@
 
 #include "harness.hpp"
 #include "fixtures.hpp"
-#include "batch_atomicity.hpp"
-#include "consistency.hpp"
 #include "fuzz.hpp"
 #include "sharded_concurrency.hpp"
 #include "surface_parity.hpp"
+#include "surfaces.hpp"
 
 namespace fu = ashvardanian::forkunion;
 
@@ -191,10 +190,6 @@ using monotonic_avl_map_t =
 /** A part that decides visibility by what is published, not by a stamp, so sharding caps it. */
 using sharded_monotonic_map_t = partitioned_store<monotonic_avl_map_t>;
 
-/** The same map over an allocator that can be told to refuse, so a stage or a rollback can fail. */
-using budgeted_monotonic_avl_map_t =
-    monotonic_avl_map<trivial_key_t, int, std::less<trivial_key_t>, stateful_allocator<mapping<trivial_key_t, int>>>;
-
 /** The @c std::set-backed oracle, which the range surfaces are checked against. */
 using reference_avl_map_t =
     reference_map<trivial_key_t, int, std::less<trivial_key_t>, std::allocator<mapping<trivial_key_t, int>>>;
@@ -232,6 +227,14 @@ static_assert(sharded_monotonic_map_t::isolation_k == isolation_t::read_committe
 static_assert(partitioned_store<monotonic_avl_map_t, hash<trivial_key_t>, spin_shared_mutex_t, 1>::isolation_k ==
                   monotonic_avl_map_t::isolation_k,
               "one partition of an unstamped part is exactly the part");
+
+/** The ordered store over an element of a shared case's choosing. */
+template <typename value_type_>
+using snapshot_avl_set_family = snapshot_avl_set<value_type_>;
+
+/** The unordered store over an element of a shared case's choosing. */
+template <typename value_type_>
+using snapshot_hash_set_family = snapshot_hash_set<value_type_>;
 
 #pragma endregion Type Aliases
 
@@ -3909,38 +3912,6 @@ static void test_sorted_staging_refuses_an_unsorted_range() {
 
 #pragma region Shared Isolation Suites
 
-/** The shared suite decides what to assert from @c isolation_k. Running it here is what compiles
- *  and exercises its snapshot arms - every other container in the tree takes the weaker one. */
-static void test_lost_update_matches_isolation() {
-    check_lost_update_matches_isolation<snapshot_avl_map_t>();
-    check_lost_update_matches_isolation<serializable_avl_map_t>();
-}
-
-static void test_write_skew_matches_isolation() {
-    check_write_skew_matches_isolation<snapshot_avl_map_t>();
-    check_write_skew_matches_isolation<serializable_avl_map_t>();
-    check_write_skew_matches_isolation<strict_serializable_avl_map_t>();
-}
-
-static void test_read_conflict_matches_isolation() {
-    check_read_conflict_matches_isolation<snapshot_avl_map_t>();
-    check_read_conflict_matches_isolation<serializable_avl_map_t>();
-    check_read_conflict_matches_isolation<strict_serializable_avl_map_t>();
-}
-
-static void test_repeated_read_matches_isolation() {
-    check_repeated_read_matches_isolation<snapshot_avl_map_t>();
-    check_repeated_read_matches_isolation<snapshot_wb_map_t>();
-    check_repeated_read_matches_isolation<snapshot_hash_map_t>();
-    check_repeated_read_matches_isolation<sharded_snapshot_map_t>();
-}
-
-static void test_repeated_range_matches_isolation() {
-    check_repeated_range_matches_isolation<snapshot_avl_map_t>();
-    check_repeated_range_matches_isolation<snapshot_wb_map_t>();
-    check_repeated_range_matches_isolation<sharded_snapshot_map_t>();
-}
-
 /** Sixteen partitions, one order: sharding a store must not quietly take back what one promises. */
 static void test_commit_spans_partitions_matches_isolation() {
     check_commit_spans_partitions_matches_isolation<sharded_snapshot_map_t>();
@@ -3955,6 +3926,16 @@ using namespace ashvardanian::smashtable::test;
 
 int main(int argc, char **argv) {
     start_test_run(argc, argv);
+
+    run_store_cases<snapshot_avl_map_t>("snapshot_avl_map_t");
+    run_store_cases<snapshot_wb_map_t>("snapshot_wb_map_t");
+    run_store_cases<snapshot_hash_map_t>("snapshot_hash_map_t");
+    run_store_cases<snapshot_heavy_set_t>("snapshot_heavy_set_t");
+    run_store_cases<serializable_avl_map_t>("serializable_avl_map_t");
+    run_store_cases<strict_serializable_avl_map_t>("strict_serializable_avl_map_t");
+    run_store_cases<sharded_snapshot_map_t>("sharded_snapshot_map_t");
+    run_element_cases<snapshot_avl_set_family>("snapshot_avl_set");
+    run_element_cases<snapshot_hash_set_family>("snapshot_hash_set");
 
     run_test_case("test_enumeration_visits_every_element_once", test_enumeration_visits_every_element_once);
     run_test_case("test_enumeration_merges_staged_writes", test_enumeration_merges_staged_writes);
@@ -4156,42 +4137,13 @@ int main(int argc, char **argv) {
     run_test_case("test_foreign_expected_keys_round_trip", test_foreign_expected_keys_round_trip);
     run_test_case("test_group_spans_both_stores", test_group_spans_both_stores);
 
-    run_test_case("test_lost_update_matches_isolation", test_lost_update_matches_isolation);
     run_test_case("test_serializable_a_read_reports_what_it_could_not_record",
                   test_serializable_a_read_reports_what_it_could_not_record);
     run_test_case("test_an_unvalidated_read_records_nothing_to_lose", test_an_unvalidated_read_records_nothing_to_lose);
-    run_test_case("test_write_skew_matches_isolation", test_write_skew_matches_isolation);
-    run_test_case("test_read_conflict_matches_isolation", test_read_conflict_matches_isolation);
-    run_test_case("test_repeated_read_matches_isolation", test_repeated_read_matches_isolation);
-    run_test_case("test_repeated_range_matches_isolation", test_repeated_range_matches_isolation);
-    run_test_case("check_reused_committer_still_conflicts<snapshot_avl_map_t>",
-                  check_reused_committer_still_conflicts<snapshot_avl_map_t>);
-    run_test_case("check_reused_committer_still_conflicts<monotonic_avl_map_t>",
-                  check_reused_committer_still_conflicts<monotonic_avl_map_t>);
-    run_test_case("check_reused_committer_still_conflicts<reference_avl_map_t>",
-                  check_reused_committer_still_conflicts<reference_avl_map_t>);
-    run_test_case("check_reused_committer_still_conflicts<sharded_snapshot_map_t>",
-                  check_reused_committer_still_conflicts<sharded_snapshot_map_t>);
-    run_test_case("check_reused_committer_still_conflicts<sharded_monotonic_map_t>",
-                  check_reused_committer_still_conflicts<sharded_monotonic_map_t>);
     run_test_case("check_reused_committer_still_conflicts<locked_snapshot_map_t>",
                   check_reused_committer_still_conflicts<locked_snapshot_map_t>);
-    run_test_case("check_commit_clears_transaction_state<snapshot_avl_map_t>",
-                  check_commit_clears_transaction_state<snapshot_avl_map_t>);
-    run_test_case("check_commit_clears_transaction_state<serializable_avl_map_t>",
-                  check_commit_clears_transaction_state<serializable_avl_map_t>);
-    run_test_case("check_commit_clears_transaction_state<monotonic_avl_map_t>",
-                  check_commit_clears_transaction_state<monotonic_avl_map_t>);
-    run_test_case("check_commit_clears_transaction_state<reference_avl_map_t>",
-                  check_commit_clears_transaction_state<reference_avl_map_t>);
-    run_test_case("check_commit_clears_transaction_state<sharded_snapshot_map_t>",
-                  check_commit_clears_transaction_state<sharded_snapshot_map_t>);
-    run_test_case("check_commit_clears_transaction_state<sharded_monotonic_map_t>",
-                  check_commit_clears_transaction_state<sharded_monotonic_map_t>);
     run_test_case("check_refusals_spare_a_reused_transaction<budgeted_snapshot_avl_map_t>",
                   check_refusals_spare_a_reused_transaction<budgeted_snapshot_avl_map_t>);
-    run_test_case("check_refusals_spare_a_reused_transaction<budgeted_monotonic_avl_map_t>",
-                  check_refusals_spare_a_reused_transaction<budgeted_monotonic_avl_map_t>);
     run_test_case("check_warm_commits_ask_the_allocator_for_nothing<budgeted_snapshot_avl_map_t>",
                   check_warm_commits_ask_the_allocator_for_nothing<budgeted_snapshot_avl_map_t>);
 

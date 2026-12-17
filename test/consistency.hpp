@@ -116,6 +116,13 @@ inline constexpr isolation_t first_committer_wins_from_k = isolation_t::snapshot
  */
 inline constexpr isolation_t validated_reads_from_k = isolation_t::serializable_k;
 
+/** What a transaction hears when a rival committed a key it both watched and wrote: the write set
+ *  speaks first wherever it is validated at all. */
+template <typename container_type_>
+inline constexpr status_t watched_write_refusal =
+    at_least(container_type_::isolation_k, first_committer_wins_from_k) ? status_t::write_conflict_k
+                                                                        : status_t::read_conflict_k;
+
 #pragma endregion Isolation Expectations
 
 /** Edge Case: Committing empty transaction succeeds */
@@ -623,7 +630,7 @@ void check_concurrent_transactions_on_same_key() {
     // T2's stage should fail (watched value changed)
     auto status = second.stage();
     expect_true(failed(status), "staging must fail once a watched key was modified");
-    expect_equal(status, status_t::read_conflict_k);
+    expect_equal(status, watched_write_refusal<container_t>);
 
     // Verify T1's value persisted, T2's did not
     auto [final_member, final_member_status] = container.find_copy(trivial_id_to_key<member_t>(1));
@@ -688,7 +695,7 @@ void check_multi_key_conflict_any_key_fails() {
     // T1's stage should fail (key 2 was modified externally)
     auto status = first.stage();
     expect_true(failed(status), "staging must fail if any watched key changed");
-    expect_equal(status, status_t::read_conflict_k);
+    expect_equal(status, watched_write_refusal<container_t>);
 }
 
 /**
@@ -733,7 +740,7 @@ void check_watch_detects_external_direct_modification() {
     // Stage should detect the external change
     auto status = transaction.stage();
     expect_true(failed(status), "a watch must detect a direct write to the store");
-    expect_equal(status, status_t::read_conflict_k);
+    expect_equal(status, watched_write_refusal<container_t>);
 }
 
 /**

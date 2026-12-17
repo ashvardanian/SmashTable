@@ -167,7 +167,8 @@ void check_batch_is_all_or_nothing(factory_type_ &&make_container, std::size_t s
  *  the container, under whichever verb, since all three stage alike.
  */
 template <typename container_type_>
-void check_batch_refuses_copies_whole(std::size_t seeded = 2, std::size_t batch_size = 4) {
+void check_batch_refuses_copies_whole() {
+    std::size_t const seeded = 2, batch_size = 4;
 
     using member_t = typename container_type_::value_type;
     auto const make_member = [](trivial_id_t identifier) noexcept {

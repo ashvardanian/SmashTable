@@ -18,6 +18,18 @@
 
 namespace ashvardanian::smashtable::test {
 
+/** The element a container takes by value, which a table names apart from the @c value_type that
+ *  views its two regions. */
+template <typename container_type_>
+struct owned_member_of {
+    using type = typename container_type_::value_type;
+};
+template <typename container_type_>
+    requires requires { typename container_type_::owned_value_type; }
+struct owned_member_of<container_type_> {
+    using type = typename container_type_::owned_value_type;
+};
+
 #pragma region Element Accounting
 
 /**
@@ -28,10 +40,11 @@ namespace ashvardanian::smashtable::test {
  *  count means a key was read after destruction or destroyed twice, as the magic word reveals.
  */
 template <typename container_type_>
-void check_container_balances_counted_keys(std::size_t size = 128) {
+void check_container_balances_counted_keys() {
+    std::size_t const size = 128;
 
     using container_t = container_type_;
-    using member_t = typename container_t::value_type;
+    using member_t = typename owned_member_of<container_t>::type;
 
     counted_key_t::reset();
     {
@@ -56,7 +69,8 @@ void check_container_balances_counted_keys(std::size_t size = 128) {
 
 /** A transaction that rolls back must destroy the keys it staged, exactly as a commit does. */
 template <typename container_type_>
-void check_rollback_balances_counted_keys(std::size_t size = 64) {
+void check_rollback_balances_counted_keys() {
+    std::size_t const size = 64;
 
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
@@ -98,10 +112,11 @@ void check_rollback_balances_counted_keys(std::size_t size = 64) {
  *  and strand the keys past the gap - a well-spread hash never builds a run long enough to show it.
  */
 template <typename container_type_>
-void check_container_walks_collision_runs(std::size_t groups = 4) {
+void check_container_walks_collision_runs() {
+    std::size_t const groups = 4;
 
     using container_t = container_type_;
-    using member_t = typename container_t::value_type;
+    using member_t = typename owned_member_of<container_t>::type;
 
     std::size_t const size = groups * colliding_key_t::collision_run_length_k;
 
@@ -128,7 +143,8 @@ void check_container_walks_collision_runs(std::size_t groups = 4) {
 
 /** A staged write over a saturated probe run stays invisible until it commits, then is findable. */
 template <typename container_type_>
-void check_transaction_walks_collision_runs(std::size_t groups = 4) {
+void check_transaction_walks_collision_runs() {
+    std::size_t const groups = 4;
 
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
@@ -198,24 +214,24 @@ void check_hash_lookup_cost_is_bounded(std::size_t size = 4096) {
 
 /** A container over an over-aligned key must honour that alignment in the storage it hands out. */
 template <typename container_type_>
-void check_container_honours_over_alignment(std::size_t size = 64) {
+void check_container_honours_over_alignment() {
+    std::size_t const size = 64;
 
     using container_t = container_type_;
     using member_t = typename container_t::value_type;
 
     container_t container;
     for (std::size_t identifier = 0; identifier != size; ++identifier)
-        expect_equal(container.upsert(trivial_id_to_member<member_t>(identifier)), success_k);
+        expect_true(succeeded(container.upsert(trivial_id_to_member<member_t>(identifier))));
 
-    for (std::size_t identifier = 0; identifier != size; ++identifier)
-        expect_equal(container.find(
-                         trivial_id_to_key<member_t>(identifier),
-                         [](member_t const &member) noexcept {
-                             expect_true(mapping_key_or_itself(member).is_correctly_aligned(),
-                                         "an over-aligned key must not be handed under-aligned storage");
-                         },
-                         []() noexcept { expect_true(false, "every stored key must be findable"); }),
-                     success_k);
+    std::size_t visited = 0;
+    expect_equal(container.for_each([&](member_t const &member) noexcept {
+        expect_true(mapping_key_or_itself(member).is_correctly_aligned(),
+                    "an over-aligned key must not be handed under-aligned storage");
+        ++visited;
+    }),
+                 success_k);
+    expect_equal(visited, size, "every stored key must be visited");
 }
 
 /**

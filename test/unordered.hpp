@@ -43,6 +43,7 @@
 #include <smashtable/atomic_hash_table.hpp>
 
 #include "fixtures.hpp"
+#include "surfaces.hpp"
 
 namespace ashvardanian::smashtable::test {
 
@@ -51,6 +52,13 @@ namespace ashvardanian::smashtable::test {
 /** True when the container stores values alongside keys, false for sets. */
 template <typename container_type_>
 inline constexpr bool unordered_has_values = !std::is_void_v<typename container_type_::mapped_type>;
+
+/** How many elements a sweep visits: @p whole of them, or the smaller @p heavy where a rehash moves
+ *  keys that own heap memory. */
+template <typename container_type_>
+constexpr std::size_t unordered_sweep(std::size_t whole, std::size_t heavy) noexcept {
+    return std::is_trivially_copyable_v<typename container_type_::key_type> ? whole : heavy;
+}
 
 /** Builds a key of the container's key type from an integer identifier. */
 template <typename key_type_>
@@ -274,7 +282,8 @@ void check_unordered_single_element_operations() {
 
 /** Tests that growth from an unallocated table preserves every element across many rehashes. */
 template <typename container_type_>
-void check_unordered_growth_through_rehashes(std::size_t size = 4000) {
+void check_unordered_growth_through_rehashes() {
+    std::size_t const size = unordered_sweep<container_type_>(4000, 1500);
 
     using container_t = container_type_;
 
@@ -302,7 +311,8 @@ void check_unordered_growth_through_rehashes(std::size_t size = 4000) {
 
 /** Tests that a tombstoned table still finds its survivors, then refills the tombstones. */
 template <typename container_type_>
-void check_unordered_tombstone_reuse(std::size_t size = 2000) {
+void check_unordered_tombstone_reuse() {
+    std::size_t const size = unordered_sweep<container_type_>(2000, 800);
 
     using container_t = container_type_;
     using key_t = typename container_t::key_type;
@@ -342,7 +352,8 @@ void check_unordered_tombstone_reuse(std::size_t size = 2000) {
 
 /** Tests that iteration and @c for_each each visit every live element exactly once. */
 template <typename container_type_>
-void check_unordered_full_iteration(std::size_t size = 1500) {
+void check_unordered_full_iteration() {
+    std::size_t const size = unordered_sweep<container_type_>(1500, 800);
 
     using container_t = container_type_;
     using key_t = typename container_t::key_type;
@@ -399,7 +410,8 @@ void check_unordered_full_iteration(std::size_t size = 1500) {
 
 /** Tests move construction, move assignment and @c swap against the oracle. */
 template <typename container_type_>
-void check_unordered_moves_and_swaps(std::size_t size = 600) {
+void check_unordered_moves_and_swaps() {
+    std::size_t const size = 600;
 
     using container_t = container_type_;
 
@@ -438,7 +450,8 @@ void check_unordered_moves_and_swaps(std::size_t size = 600) {
 
 /** Tests @c reserve idempotence, explicit @c rehash, @c clear and @c shrink_to_fit. */
 template <typename container_type_>
-void check_unordered_capacity_management(std::size_t size = 800) {
+void check_unordered_capacity_management() {
+    std::size_t const size = 800;
 
     using container_t = container_type_;
 
@@ -493,7 +506,8 @@ void check_unordered_capacity_management(std::size_t size = 800) {
 
 /** Tests that the load factor stays under the documented cap and the counters stay honest. */
 template <typename container_type_>
-void check_unordered_load_factor_consistency(std::size_t size = 3000) {
+void check_unordered_load_factor_consistency() {
+    std::size_t const size = unordered_sweep<container_type_>(3000, 1000);
 
     using container_t = container_type_;
     using key_t = typename container_t::key_type;
@@ -533,7 +547,8 @@ void check_unordered_load_factor_consistency(std::size_t size = 3000) {
  *  where the equality predicate is transparent and the hash of a view matches the hash of the
  *  string it views, which the standard guarantees. */
 template <typename container_type_>
-void check_unordered_heterogeneous_string_view_lookup(std::size_t size = 400) {
+void check_unordered_heterogeneous_string_view_lookup() {
+    std::size_t const size = 400;
 
     using container_t = container_type_;
     using key_t = typename container_t::key_type;
@@ -582,7 +597,8 @@ void check_unordered_heterogeneous_string_view_lookup(std::size_t size = 400) {
  *      from a release build to be worth anything.
  */
 template <typename container_type_>
-void check_unordered_exhausted_allocator_insertions(std::size_t attempts = 4000) {
+void check_unordered_exhausted_allocator_insertions() {
+    std::size_t const attempts = 4000;
 
     using container_t = container_type_;
 
@@ -746,7 +762,8 @@ void check_unordered_present_key_needs_no_room() {
 /** Tests that a table with every slot taken refuses further keys, terminates while doing so, and
  *  does not count a store that never happened. */
 template <typename container_type_>
-void check_unordered_full_table_refusals(std::size_t extra_attempts = 64) {
+void check_unordered_full_table_refusals() {
+    std::size_t const extra_attempts = 64;
 
     using container_t = container_type_;
 
@@ -797,7 +814,8 @@ void check_unordered_full_table_refusals(std::size_t extra_attempts = 64) {
 /** Tests that a rehash asking for nothing compacts the table instead of emptying it into a layout
  *  with no slots at all. */
 template <typename container_type_>
-void check_unordered_rehash_to_nothing(std::size_t size = 300) {
+void check_unordered_rehash_to_nothing() {
+    std::size_t const size = 300;
 
     using container_t = container_type_;
     using key_t = typename container_t::key_type;
@@ -1020,7 +1038,8 @@ void check_unordered_pinned_tombstone_saturation() {
 /** Tests concurrent @c emplace followed by concurrent @c find and @c contains on a frozen table,
  *  with each thread owning a disjoint range of keys. */
 template <typename container_type_>
-void check_unordered_concurrent_emplace_and_find(std::size_t per_thread = 2000) {
+void check_unordered_concurrent_emplace_and_find() {
+    std::size_t const per_thread = unordered_sweep<container_type_>(2000, 500);
 
     using container_t = container_type_;
     using key_t = typename container_t::key_type;
@@ -1038,7 +1057,7 @@ void check_unordered_concurrent_emplace_and_find(std::size_t per_thread = 2000) 
     std::vector<std::thread> threads;
     threads.reserve(unordered_threads_count_k);
     for (std::size_t thread_index = 0; thread_index < unordered_threads_count_k; ++thread_index)
-        threads.emplace_back([&container, thread_index, per_thread]() noexcept {
+        threads.emplace_back([&container, thread_index]() noexcept {
             for (std::size_t offset = 0; offset < per_thread; ++offset) {
                 std::size_t const identifier = thread_index * per_thread + offset;
                 [[maybe_unused]] status_t const stored = container.emplace(unordered_key_from<key_t>(identifier),
@@ -1103,7 +1122,8 @@ void check_unordered_concurrent_emplace_and_find(std::size_t per_thread = 2000) 
  *  back to a growable table to verify - the whole lifecycle @c release and @c adopt express.
  */
 template <typename container_type_>
-void check_unordered_concurrent_update_and_erase(std::size_t per_thread = 1000) {
+void check_unordered_concurrent_update_and_erase() {
+    std::size_t const per_thread = unordered_sweep<container_type_>(1000, 500);
 
     using container_t = container_type_;
     using key_t = typename container_t::key_type;
@@ -1361,5 +1381,58 @@ inline void check_unordered_visit_full_table() {
 }
 
 #pragma endregion Multi Match Probe Walks
+
+#pragma region Shared Cases
+
+/** Every shared case the open-addressed @p container_type_ answers, labelled with @p container. */
+template <typename container_type_>
+void run_unordered_cases(char const *container) {
+
+    using container_t = container_type_;
+
+    run_container_case("test_empty_container_operations", container,
+                       check_unordered_empty_container_operations<container_t>);
+    run_container_case("test_single_element_operations", container,
+                       check_unordered_single_element_operations<container_t>);
+    run_container_case("test_growth_through_rehashes", container, check_unordered_growth_through_rehashes<container_t>);
+    run_container_case("test_tombstone_reuse", container, check_unordered_tombstone_reuse<container_t>);
+    run_container_case("test_full_iteration", container, check_unordered_full_iteration<container_t>);
+    run_container_case("test_moves_and_swaps", container, check_unordered_moves_and_swaps<container_t>);
+    run_container_case("test_capacity_management", container, check_unordered_capacity_management<container_t>);
+    run_container_case("test_load_factor_consistency", container, check_unordered_load_factor_consistency<container_t>);
+    run_container_case("test_insert_reports_outcome", container, check_unordered_insert_reports_outcome<container_t>);
+    run_container_case("test_full_table_refusals", container, check_unordered_full_table_refusals<container_t>);
+    run_container_case("test_rehash_to_nothing", container, check_unordered_rehash_to_nothing<container_t>);
+    run_container_case("test_unrepresentable_capacity", container,
+                       check_unordered_unrepresentable_capacity<container_t>);
+    if constexpr (std::is_same_v<typename container_t::key_type, std::string>)
+        run_container_case("test_heterogeneous_lookups", container,
+                           check_unordered_heterogeneous_string_view_lookup<container_t>);
+
+    // The atomic surface updates mapped values in place, which only a map stores
+    if constexpr (unordered_has_values<container_t>) {
+        run_container_case("test_pinned_saturation", container, check_unordered_pinned_saturation<container_t>);
+        run_container_case("test_pinned_tombstone_saturation", container,
+                           check_unordered_pinned_tombstone_saturation<container_t>);
+        run_container_case("test_pinned_reports_status", container, check_unordered_pinned_reports_status<container_t>);
+        run_container_case("test_unordered_concurrency_emplace_and_find", container,
+                           check_unordered_concurrent_emplace_and_find<container_t>);
+        run_container_case("test_unordered_concurrency_update_and_erase", container,
+                           check_unordered_concurrent_update_and_erase<container_t>);
+    }
+
+    if constexpr (a_ledgered_container<container_t>) {
+        run_container_case("test_exhausted_allocator_insertions", container,
+                           check_unordered_exhausted_allocator_insertions<container_t>);
+        run_container_case("test_insert_reports_refusal", container,
+                           check_unordered_insert_reports_refusal<container_t>);
+        run_container_case("test_present_key_needs_no_room", container,
+                           check_unordered_present_key_needs_no_room<container_t>);
+        if constexpr (a_set_shaped_store<container_t>)
+            run_container_case("test_batch_is_all_or_nothing", container, check_every_offered_surface<container_t>);
+    }
+}
+
+#pragma endregion Shared Cases
 
 } // namespace ashvardanian::smashtable::test

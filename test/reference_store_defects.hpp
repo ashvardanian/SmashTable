@@ -6,12 +6,23 @@
  *      Templated on the container so the chain-backed store can be held to the same behaviour.
  */
 #pragma once
+#include "smashtable/reference_store.hpp"
+
 #include "harness.hpp"
 #include "fixtures.hpp"
 
 namespace ashvardanian::smashtable::test {
 
 #pragma region Tombstone Reclamation
+
+/** Whether the store files each version as an entry of its own, so a tombstone goes at the next
+ *  erase or sweep of its key, rather than waiting for the sweep that empties a whole chain. */
+template <typename container_type_>
+inline constexpr bool files_versions_apart = false;
+template <typename value_type_, typename comparator_type_, typename allocator_type_,
+          template <typename> class atomic_reference_>
+inline constexpr bool
+    files_versions_apart<reference_store<value_type_, comparator_type_, allocator_type_, atomic_reference_>> = true;
 
 /** Commits an erase of @p identifier through a fresh transaction. */
 template <typename container_type_>
@@ -22,55 +33,6 @@ void commit_erase_of(container_type_ &container, trivial_id_t identifier) {
     expect_equal(transaction.erase(trivial_id_to_key<member_t>(identifier)), success_k);
     expect_equal(transaction.stage(), success_k);
     expect_equal(transaction.commit(), success_k);
-}
-
-/**
- *  @brief A committed erase must leave nothing behind that @c vacuum can still find twice.
- *
- *  The tombstone a transactional erase publishes answers every read as absence, so only a sweep
- *  observes it: the first sweep reclaims one entry per erased key, and the second finds none.
- */
-template <typename container_type_>
-void check_committed_tombstones_are_reclaimable(std::size_t size = 32) {
-    using member_t = typename container_type_::value_type;
-    auto [container, container_status] = container_type_::make();
-    if (!expect_equal(container_status, success_k)) return;
-
-    for (std::size_t identifier = 0; identifier < size; ++identifier)
-        expect_equal(container.insert(trivial_id_to_member<member_t>(identifier)), success_k);
-    for (std::size_t identifier = 0; identifier < size; ++identifier) commit_erase_of(container, identifier);
-
-    expect_equal(container.size(), 0u);
-    auto const [reclaimed, reclaimed_status] = container.vacuum();
-    if (!expect_equal(reclaimed_status, success_k)) return;
-    expect_equal(reclaimed, size);
-
-    auto const [swept_again, swept_again_status] = container.vacuum();
-    if (!expect_equal(swept_again_status, success_k)) return;
-    expect_equal(swept_again, 0u);
-    expect_equal(container.size(), 0u);
-}
-
-/** A windowed sweep touches the tombstones inside its bounds and no others. */
-template <typename container_type_>
-void check_vacuum_respects_its_window(std::size_t size = 32) {
-    using member_t = typename container_type_::value_type;
-    auto [container, container_status] = container_type_::make();
-    if (!expect_equal(container_status, success_k)) return;
-
-    for (std::size_t identifier = 0; identifier < size; ++identifier)
-        expect_equal(container.insert(trivial_id_to_member<member_t>(identifier)), success_k);
-    for (std::size_t identifier = 0; identifier < size; ++identifier) commit_erase_of(container, identifier);
-
-    std::size_t const midpoint = size / 2;
-    auto const [first_half, first_half_status] =
-        container.vacuum(trivial_id_to_key<member_t>(0), trivial_id_to_key<member_t>(midpoint));
-    if (!expect_equal(first_half_status, success_k)) return;
-    expect_equal(first_half, midpoint);
-
-    auto const [rest, rest_status] = container.vacuum();
-    if (!expect_equal(rest_status, success_k)) return;
-    expect_equal(rest, size - midpoint);
 }
 
 /** Erasing a key whose tombstone is committed reports absence and reclaims the tombstone. */
@@ -89,10 +51,10 @@ void check_erase_reports_and_reclaims_tombstone() {
     expect_true(reported_missing);
     expect_equal(status, status_t::key_not_found_k);
 
-    // Nothing is left for a sweep to find, and an absent key erases the same way.
+    // The erase reclaims a tombstone filed on its own, and an absent key erases the same way.
     auto const [reclaimed, reclaimed_status] = container.vacuum();
     if (!expect_equal(reclaimed_status, success_k)) return;
-    expect_equal(reclaimed, 0u);
+    expect_equal(reclaimed, files_versions_apart<container_type_> ? 0u : 1u);
     expect_equal(container.erase(trivial_id_to_key<member_t>(9)), status_t::key_not_found_k);
 }
 
@@ -113,31 +75,6 @@ void check_erase_range_skips_tombstones() {
                  success_k);
     expect_equal(reported, 1u);
     expect_equal(container.size(), 0u);
-}
-
-/** A sweep must not touch what a running transaction has staged. */
-template <typename container_type_>
-void check_vacuum_leaves_staged_entries() {
-    using member_t = typename container_type_::value_type;
-
-    auto [container, container_status] = container_type_::make();
-    if (!expect_equal(container_status, success_k)) return;
-
-    expect_equal(container.insert(trivial_id_to_member<member_t>(3)), success_k);
-    commit_erase_of(container, 3);
-
-    auto [transaction, transaction_status] = container.transaction();
-    if (!expect_equal(transaction_status, success_k)) return;
-    expect_equal(transaction.upsert(trivial_id_to_member<member_t>(3)), success_k);
-    expect_equal(transaction.stage(), success_k);
-
-    auto const [reclaimed, reclaimed_status] = container.vacuum();
-    if (!expect_equal(reclaimed_status, success_k)) return;
-    expect_equal(reclaimed, 1u);
-
-    expect_equal(transaction.commit(), success_k);
-    expect_equal(container.contains(trivial_id_to_key<member_t>(3)), true);
-    expect_equal(container.size(), 1u);
 }
 
 #pragma endregion Tombstone Reclamation
@@ -171,7 +108,8 @@ void check_staged_versions_survive_a_clear() {
 
 /** A commit that publishes what it staged still reports plain success. */
 template <typename container_type_>
-void check_commit_reports_success_when_published(std::size_t size = 8) {
+void check_commit_reports_success_when_published() {
+    std::size_t const size = 8;
     using member_t = typename container_type_::value_type;
     auto [container, container_status] = container_type_::make();
     if (!expect_equal(container_status, success_k)) return;
@@ -262,23 +200,6 @@ void check_clear_keeps_generations_running() {
 
 #pragma region Insert Reporting
 
-/** A refused insert names the collision, at the store and inside a transaction alike. */
-template <typename container_type_>
-void check_insert_refuses_with_key_already_exists() {
-    using member_t = typename container_type_::value_type;
-    auto [container, container_status] = container_type_::make();
-    if (!expect_equal(container_status, success_k)) return;
-
-    expect_equal(container.insert(trivial_id_to_member<member_t>(1)), success_k);
-    expect_equal(container.insert(trivial_id_to_member<member_t>(1)), status_t::key_already_exists_k);
-
-    auto [transaction, transaction_status] = container.transaction();
-    if (!expect_equal(transaction_status, success_k)) return;
-    expect_equal(transaction.insert(trivial_id_to_member<member_t>(1)), status_t::key_already_exists_k);
-    expect_equal(transaction.insert(trivial_id_to_member<member_t>(2)), success_k);
-    expect_equal(transaction.insert(trivial_id_to_member<member_t>(2)), status_t::key_already_exists_k);
-}
-
 /** Every insert path hands its callbacks the element, so one lambda fits every backend. */
 template <typename container_type_>
 void check_insert_reports_the_stored_element() {
@@ -354,50 +275,6 @@ void check_insert_after_local_erase_succeeds() {
 }
 
 #pragma endregion Insert Reporting
-
-#pragma region Staging Discipline
-
-/** Staging is a one-way step, so a second call is refused rather than merged again. */
-template <typename container_type_>
-void check_stage_refuses_when_already_staged() {
-    using member_t = typename container_type_::value_type;
-    auto [container, container_status] = container_type_::make();
-    if (!expect_equal(container_status, success_k)) return;
-
-    auto [transaction, transaction_status] = container.transaction();
-    if (!expect_equal(transaction_status, success_k)) return;
-    expect_equal(transaction.upsert(trivial_id_to_member<member_t>(1)), success_k);
-    expect_equal(transaction.stage(), success_k);
-    expect_equal(transaction.stage(), status_t::operation_not_permitted_k);
-    expect_equal(transaction.commit(), status_t::success_k);
-    expect_equal(container.size(), 1u);
-}
-
-/**
- *  @brief A rollback recovers what it staged, because nothing can take those versions away from it.
- *
- *  @note Emptying the store is refused while anything is staged, so it cannot provoke the loss that
- *      @c rollback reports with @c consistency_k. Nothing else in the suite provokes it either, so
- *      that path is uncovered - worth knowing rather than assuming otherwise.
- */
-template <typename container_type_>
-void check_rollback_recovers_what_it_staged() {
-    using member_t = typename container_type_::value_type;
-    auto [container, container_status] = container_type_::make();
-    if (!expect_equal(container_status, success_k)) return;
-
-    auto [transaction, transaction_status] = container.transaction();
-    if (!expect_equal(transaction_status, success_k)) return;
-    expect_equal(transaction.upsert(trivial_id_to_member<member_t>(5)), success_k);
-    expect_equal(transaction.stage(), success_k);
-
-    expect_equal(container.clear(), status_t::operation_not_permitted_k);
-    expect_equal(transaction.rollback(), success_k);
-    expect_equal(container.size(), 0u);
-    expect_equal(container.clear(), success_k);
-}
-
-#pragma endregion Staging Discipline
 
 #pragma region Ordered Walks
 

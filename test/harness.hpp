@@ -501,6 +501,15 @@ void run_test_case(char const *label, case_function_type_ &&case_function, argum
     test_run.current_case = nullptr;
 }
 
+/** Runs one shared case over one container, labelled as the code spells it. */
+template <typename case_function_type_, typename... argument_types_>
+void run_container_case(char const *name, char const *container, case_function_type_ &&case_function,
+                        argument_types_ &&...arguments) noexcept {
+    char label[160];
+    *std::format_to_n(label, sizeof(label) - 1, "{}<{}>", name, container).out = '\0';
+    run_test_case(label, case_function, std::forward<argument_types_>(arguments)...);
+}
+
 /** The exit code: 1 when a case or a check outside any case failed, or nothing ran; 3 when
  *  skips are refused and one happened; else 0. */
 inline int finish_test_run() noexcept {

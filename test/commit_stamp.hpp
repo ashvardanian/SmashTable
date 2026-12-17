@@ -9,6 +9,7 @@
  *  and what it must still refuse, which is a second writer publishing over a stale base.
  */
 #pragma once
+#include "consistency.hpp"
 #include "fixtures.hpp"
 
 namespace ashvardanian::smashtable::test {
@@ -157,7 +158,7 @@ void check_find_and_watch_records_absence() {
 
     expect_equal(reader.upsert(trivial_id_to_member<member_t>(7, 43)), success_k);
     auto const refused = reader.stage();
-    expect_equal(refused, status_t::read_conflict_k);
+    expect_equal(refused, watched_write_refusal<container_t>);
 }
 
 } // namespace ashvardanian::smashtable::test

@@ -157,14 +157,9 @@ void test_element_lifetimes() {
     counted_key_t::check_balanced();
 }
 
-/** The suite every sequence answers, over rings of counted elements and tracked allocations. */
-void test_sequence_suite() {
-    check_sequence_tags<basic_ring<counted_key_t>>();
-    check_sequence_order<basic_ring<counted_key_t>>();
-    check_sequence_element_lifetimes<basic_ring<counted_key_t>>();
-    check_sequence_move_semantics<basic_ring<counted_key_t>>();
-    check_sequence_allocator_ledger<basic_ring<counted_key_t, stateful_allocator<counted_key_t>>>();
-}
+/** The ring over counted elements and over tracked allocations, as the shared suite takes it. */
+using counted_ring_t = basic_ring<counted_key_t>;
+using ledgered_ring_t = basic_ring<counted_key_t, stateful_allocator<counted_key_t>>;
 
 #pragma endregion Tests
 
@@ -180,7 +175,7 @@ int main(int argc, char **argv) {
     run_test_case("test_push_evicting", test_push_evicting);
     run_test_case("test_bulk_push_and_pop", test_bulk_push_and_pop);
     run_test_case("test_element_lifetimes", test_element_lifetimes);
-    run_test_case("test_sequence_suite", test_sequence_suite);
+    run_container_case("test_sequence_suite", "basic_ring", test_sequence_suite<counted_ring_t, ledgered_ring_t>);
 
     return finish_test_run();
 }

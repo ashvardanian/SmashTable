@@ -145,6 +145,20 @@ void check_sequence_allocator_ledger(std::size_t size = 16) {
     ledger.check_balanced();
 }
 
+/**
+ *  @brief The suite every sequence answers.
+ *  @tparam counted_type_ The sequence over @c counted_key_t.
+ *  @tparam ledgered_type_ The same one over an allocator a ledger tracks.
+ */
+template <typename counted_type_, typename ledgered_type_>
+void test_sequence_suite() {
+    check_sequence_tags<counted_type_>();
+    check_sequence_order<counted_type_>();
+    check_sequence_element_lifetimes<counted_type_>();
+    check_sequence_move_semantics<counted_type_>();
+    check_sequence_allocator_ledger<ledgered_type_>();
+}
+
 #pragma endregion Sequence Test Templates
 
 } // namespace ashvardanian::smashtable::test

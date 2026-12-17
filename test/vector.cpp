@@ -563,15 +563,9 @@ static void test_move_semantics() {
     expect_equal(assigned.at(16), nullptr);
 }
 
-/** The suite every sequence answers, over a vector of counted elements and one of tracked
- *  allocations. */
-void test_sequence_suite() {
-    check_sequence_tags<basic_vector<counted_key_t>>();
-    check_sequence_order<basic_vector<counted_key_t>>();
-    check_sequence_element_lifetimes<basic_vector<counted_key_t>>();
-    check_sequence_move_semantics<basic_vector<counted_key_t>>();
-    check_sequence_allocator_ledger<basic_vector<counted_key_t, stateful_allocator<counted_key_t>>>();
-}
+/** The vector over counted elements and over tracked allocations, as the shared suite takes it. */
+using counted_vector_t = basic_vector<counted_key_t>;
+using ledgered_vector_t = basic_vector<counted_key_t, stateful_allocator<counted_key_t>>;
 
 #pragma endregion Tests
 
@@ -598,7 +592,7 @@ int main(int argc, char **argv) {
     run_test_case("test_inserts_into_reserved_room", test_inserts_into_reserved_room);
     run_test_case("test_erases_hand_each_element_out", test_erases_hand_each_element_out);
     run_test_case("test_erase_if_compacts_in_one_pass", test_erase_if_compacts_in_one_pass);
-    run_test_case("test_sequence_suite", test_sequence_suite);
+    run_container_case("test_sequence_suite", "basic_vector", test_sequence_suite<counted_vector_t, ledgered_vector_t>);
 
     return finish_test_run();
 }

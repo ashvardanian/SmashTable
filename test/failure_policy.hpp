@@ -463,10 +463,14 @@ void drive_heap_refusal_cause(store_type_ &store, allocation_ledger_t &ledger, o
                               std::size_t size) {
 
     using member_t = typename store_type_::value_type;
-    store_footprint_t const before = footprint_of(store);
+    store_footprint_t before;
+    status_t refused = success_k;
     ledger.refuse_everything();
-    auto rejected = trivial_id_to_member<member_t>(size * 6, size * 6);
-    status_t const refused = store.upsert(std::move(rejected));
+    // A table's slab may have room left, so fresh keys go in until one has to ask for more
+    for (std::size_t identifier = size * 6; succeeded(refused) && identifier != size * 64; ++identifier) {
+        before = footprint_of(store);
+        refused = store.upsert(trivial_id_to_member<member_t>(identifier, identifier));
+    }
     ledger.allow(unlimited_budget_k);
     store_footprint_t const after = footprint_of(store);
 
@@ -477,11 +481,10 @@ void drive_heap_refusal_cause(store_type_ &store, allocation_ledger_t &ledger, o
 /**
  *  @brief Every failure cause this store can produce reports its own status, and none of them lies
  *      about having left the store alone.
- *
- *  @param[in] size How many members to seed, which also spaces the keys the causes are driven with.
  */
 template <typename store_type_>
-void check_store_maps_causes_to_distinct_statuses(std::size_t size = 32) {
+void check_store_maps_causes_to_distinct_statuses() {
+    std::size_t const size = 32;
 
     using store_t = store_type_;
     using member_t = typename store_t::value_type;
@@ -498,12 +501,10 @@ void check_store_maps_causes_to_distinct_statuses(std::size_t size = 32) {
     observed.check_distinct();
 }
 
-/**
- *  @brief The same detector over a store whose allocator can refuse, adding the heap cause.
- *  @param[in] size How many members to seed before the allocator is closed.
- */
+/** The same detector over a store whose allocator can refuse, adding the heap cause. */
 template <typename store_type_>
-void check_budgeted_store_maps_causes_to_distinct_statuses(std::size_t size = 32) {
+void check_budgeted_store_maps_causes_to_distinct_statuses() {
+    std::size_t const size = 32;
 
     using store_t = store_type_;
     using member_t = typename store_t::value_type;

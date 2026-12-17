@@ -91,176 +91,16 @@ using capped_set_t = hash_set<std::size_t, default_hash_t, equal_to_t, stateful_
  */
 using capped_map_t = hash_map<std::size_t, std::size_t, default_hash_t, equal_to_t, stateful_allocator<std::byte>>;
 
+static_assert(a_ledgered_container<capped_set_t> && a_ledgered_container<capped_map_t>,
+              "the refusal cases run only over a table whose allocator a ledger can refuse");
+
+/** The table over an element of a shared case's choosing. */
+template <typename value_type_>
+using hash_set_family = hash_set<value_type_>;
+
 #pragma endregion Type Aliases
 
-#pragma region Basic Operations Tests
-
-/** Tests that reads and teardown tolerate an empty container */
-static void test_empty_container_operations() {
-    check_unordered_empty_container_operations<trivial_set_t>();
-    check_unordered_empty_container_operations<strong_set_t>();
-    check_unordered_empty_container_operations<trivial_map_t>();
-    check_unordered_empty_container_operations<guarded_map_t>();
-    check_unordered_empty_container_operations<string_set_t>();
-    check_unordered_empty_container_operations<string_map_t>();
-}
-
-/** Tests the insert, lookup, overwrite and erase cycle on a single element */
-static void test_single_element_operations() {
-    check_unordered_single_element_operations<trivial_set_t>();
-    check_unordered_single_element_operations<strong_set_t>();
-    check_unordered_single_element_operations<trivial_map_t>();
-    check_unordered_single_element_operations<guarded_map_t>();
-    check_unordered_single_element_operations<string_set_t>();
-    check_unordered_single_element_operations<string_map_t>();
-}
-
-/** Tests that growth from an unallocated table preserves every element across many rehashes */
-static void test_growth_through_rehashes() {
-    check_unordered_growth_through_rehashes<trivial_set_t>();
-    check_unordered_growth_through_rehashes<strong_set_t>();
-    check_unordered_growth_through_rehashes<trivial_map_t>();
-    check_unordered_growth_through_rehashes<guarded_map_t>();
-    // ! The string configurations rehash whole heap-allocated keys, so they run a smaller sweep
-    check_unordered_growth_through_rehashes<string_set_t>(1500);
-    check_unordered_growth_through_rehashes<string_map_t>(1500);
-}
-
-/** Tests that a tombstoned table still finds its survivors, then refills the tombstones */
-static void test_tombstone_reuse() {
-    check_unordered_tombstone_reuse<trivial_set_t>();
-    check_unordered_tombstone_reuse<strong_set_t>();
-    check_unordered_tombstone_reuse<trivial_map_t>();
-    check_unordered_tombstone_reuse<guarded_map_t>();
-    check_unordered_tombstone_reuse<string_set_t>(800);
-    check_unordered_tombstone_reuse<string_map_t>(800);
-}
-
-/** Tests that iteration and for_each each visit every live element exactly once */
-static void test_full_iteration() {
-    check_unordered_full_iteration<trivial_set_t>();
-    check_unordered_full_iteration<strong_set_t>();
-    check_unordered_full_iteration<trivial_map_t>();
-    check_unordered_full_iteration<guarded_map_t>();
-    check_unordered_full_iteration<string_set_t>(800);
-    check_unordered_full_iteration<string_map_t>(800);
-}
-
-/** Tests move construction, move assignment and swap */
-static void test_moves_and_swaps() {
-    check_unordered_moves_and_swaps<trivial_set_t>();
-    check_unordered_moves_and_swaps<strong_set_t>();
-    check_unordered_moves_and_swaps<trivial_map_t>();
-    check_unordered_moves_and_swaps<guarded_map_t>();
-    check_unordered_moves_and_swaps<string_set_t>();
-    check_unordered_moves_and_swaps<string_map_t>();
-}
-
-/** Tests reserve idempotence, explicit rehash, clear and shrink_to_fit */
-static void test_capacity_management() {
-    check_unordered_capacity_management<trivial_set_t>();
-    check_unordered_capacity_management<strong_set_t>();
-    check_unordered_capacity_management<trivial_map_t>();
-    check_unordered_capacity_management<guarded_map_t>();
-    check_unordered_capacity_management<string_set_t>();
-    check_unordered_capacity_management<string_map_t>();
-}
-
-/** Tests that the load factor stays under the documented cap and the counters stay honest */
-static void test_load_factor_consistency() {
-    check_unordered_load_factor_consistency<trivial_set_t>();
-    check_unordered_load_factor_consistency<strong_set_t>();
-    check_unordered_load_factor_consistency<trivial_map_t>();
-    check_unordered_load_factor_consistency<guarded_map_t>();
-    check_unordered_load_factor_consistency<string_set_t>(1000);
-    check_unordered_load_factor_consistency<string_map_t>(1000);
-}
-
-/** Tests lookup by string_view, which only the string-keyed configurations support */
-static void test_heterogeneous_lookups() {
-    check_unordered_heterogeneous_string_view_lookup<string_set_t>();
-    check_unordered_heterogeneous_string_view_lookup<string_map_t>();
-}
-
-#pragma endregion Basic Operations Tests
-
 #pragma region Saturation and Refusal Tests
-
-/** Tests that a table whose allocator stops supplying memory stops storing instead of spinning */
-static void test_exhausted_allocator_insertions() {
-    check_unordered_exhausted_allocator_insertions<capped_set_t>();
-    check_unordered_exhausted_allocator_insertions<capped_map_t>();
-}
-
-/** Tests that a reporting insertion separates a fresh key from one already present */
-static void test_insert_reports_outcome() {
-    check_unordered_insert_reports_outcome<trivial_set_t>();
-    check_unordered_insert_reports_outcome<strong_set_t>();
-    check_unordered_insert_reports_outcome<trivial_map_t>();
-    check_unordered_insert_reports_outcome<guarded_map_t>();
-    check_unordered_insert_reports_outcome<string_set_t>();
-    check_unordered_insert_reports_outcome<string_map_t>();
-}
-
-/** Tests that an insertion with nowhere to go is distinguishable from one that met a duplicate */
-static void test_insert_reports_refusal() {
-    check_unordered_insert_reports_refusal<capped_set_t>();
-    check_unordered_insert_reports_refusal<capped_map_t>();
-}
-
-/** Tests that overwriting a key the table already holds never consults the allocator */
-static void test_present_key_needs_no_room() {
-    check_unordered_present_key_needs_no_room<capped_set_t>();
-    check_unordered_present_key_needs_no_room<capped_map_t>();
-}
-
-/** Tests that a pinned table of tombstones blames the probe rather than the heap */
-static void test_pinned_tombstone_saturation() {
-    check_unordered_pinned_tombstone_saturation<trivial_map_t>();
-    check_unordered_pinned_tombstone_saturation<guarded_map_t>();
-    check_unordered_pinned_tombstone_saturation<string_map_t>();
-}
-
-/** Tests that the pinned table reports a missing key as a status and through a callback */
-static void test_pinned_reports_status() {
-    check_unordered_pinned_reports_status<trivial_map_t>();
-    check_unordered_pinned_reports_status<guarded_map_t>();
-    check_unordered_pinned_reports_status<string_map_t>();
-}
-
-/** Tests that a table with every slot taken refuses further keys without inflating its size */
-static void test_full_table_refusals() {
-    check_unordered_full_table_refusals<trivial_set_t>();
-    check_unordered_full_table_refusals<strong_set_t>();
-    check_unordered_full_table_refusals<trivial_map_t>();
-    check_unordered_full_table_refusals<guarded_map_t>();
-    check_unordered_full_table_refusals<string_set_t>();
-    check_unordered_full_table_refusals<string_map_t>();
-}
-
-/** Tests that a pinned table with no free slot reports the refusal instead of probing forever */
-static void test_pinned_saturation() {
-    check_unordered_pinned_saturation<trivial_map_t>();
-    check_unordered_pinned_saturation<guarded_map_t>();
-    check_unordered_pinned_saturation<string_map_t>();
-}
-
-/** Tests that a rehash asking for nothing compacts rather than dropping every slot */
-static void test_rehash_to_nothing() {
-    check_unordered_rehash_to_nothing<trivial_set_t>();
-    check_unordered_rehash_to_nothing<strong_set_t>();
-    check_unordered_rehash_to_nothing<trivial_map_t>();
-    check_unordered_rehash_to_nothing<guarded_map_t>();
-    check_unordered_rehash_to_nothing<string_set_t>();
-    check_unordered_rehash_to_nothing<string_map_t>();
-}
-
-/** Tests that an element count no power of two can cover fails instead of yielding one bucket */
-static void test_unrepresentable_capacity() {
-    check_unordered_unrepresentable_capacity<trivial_set_t>();
-    check_unordered_unrepresentable_capacity<trivial_map_t>();
-    check_unordered_unrepresentable_capacity<string_map_t>();
-}
 
 /** Tests that a move into fewer slots than elements refuses up front and leaves the source whole */
 static void test_move_into_too_few_slots() {
@@ -396,38 +236,6 @@ static void test_unordered_visit_full_table() { check_unordered_visit_full_table
 
 #pragma endregion Multi Match Probe Walk Tests
 
-#pragma region Concurrency Tests
-
-/** Tests concurrent emplace on a pinned table, then concurrent find and contains */
-static void test_unordered_concurrency_emplace_and_find() {
-    check_unordered_concurrent_emplace_and_find<trivial_map_t>();
-    check_unordered_concurrent_emplace_and_find<guarded_map_t>();
-    check_unordered_concurrent_emplace_and_find<string_map_t>(500);
-}
-
-/** Tests concurrent update over existing keys, then concurrent erase */
-static void test_unordered_concurrency_update_and_erase() {
-    check_unordered_concurrent_update_and_erase<trivial_map_t>();
-    check_unordered_concurrent_update_and_erase<guarded_map_t>();
-    check_unordered_concurrent_update_and_erase<string_map_t>(500);
-}
-
-#pragma endregion Concurrency Tests
-
-#pragma region Batch Atomicity Tests
-
-/** Every range modifier refused at every point it asks for memory or copies an element leaves the
- *  table as it was. */
-void test_batch_is_all_or_nothing() {
-    using ledger_set_t = hash_set<trivial_key_t, default_hash_t, equal_to_t, stateful_allocator_t>;
-    check_every_offered_surface<ledger_set_t>([](allocation_ledger_t &ledger) noexcept {
-        return ledger_set_t(default_hash_t {}, equal_to_t {}, stateful_allocator_t(1, ledger));
-    });
-    check_batch_refuses_copies_whole<hash_set<budgeted_key_t>>();
-}
-
-#pragma endregion Batch Atomicity Tests
-
 using counting_set_t = hash_set<trivial_key_t, counting_hash_t, counting_equals_t>;
 
 static void test_hash_lookup_cost_is_bounded() { check_hash_lookup_cost_is_bounded<counting_set_t>(); }
@@ -455,26 +263,16 @@ int main(int argc, char **argv) {
 #pragma warning(pop)
 #endif
 
-    run_test_case("test_empty_container_operations", test_empty_container_operations);
-    run_test_case("test_single_element_operations", test_single_element_operations);
-    run_test_case("test_growth_through_rehashes", test_growth_through_rehashes);
-    run_test_case("test_tombstone_reuse", test_tombstone_reuse);
-    run_test_case("test_full_iteration", test_full_iteration);
-    run_test_case("test_moves_and_swaps", test_moves_and_swaps);
-    run_test_case("test_capacity_management", test_capacity_management);
-    run_test_case("test_load_factor_consistency", test_load_factor_consistency);
-    run_test_case("test_heterogeneous_lookups", test_heterogeneous_lookups);
+    run_unordered_cases<trivial_set_t>("trivial_set_t");
+    run_unordered_cases<strong_set_t>("strong_set_t");
+    run_unordered_cases<trivial_map_t>("trivial_map_t");
+    run_unordered_cases<guarded_map_t>("guarded_map_t");
+    run_unordered_cases<string_set_t>("string_set_t");
+    run_unordered_cases<string_map_t>("string_map_t");
+    run_unordered_cases<capped_set_t>("capped_set_t");
+    run_unordered_cases<capped_map_t>("capped_map_t");
+    run_element_cases<hash_set_family>("hash_set");
 
-    run_test_case("test_exhausted_allocator_insertions", test_exhausted_allocator_insertions);
-    run_test_case("test_insert_reports_outcome", test_insert_reports_outcome);
-    run_test_case("test_insert_reports_refusal", test_insert_reports_refusal);
-    run_test_case("test_full_table_refusals", test_full_table_refusals);
-    run_test_case("test_present_key_needs_no_room", test_present_key_needs_no_room);
-    run_test_case("test_pinned_saturation", test_pinned_saturation);
-    run_test_case("test_pinned_tombstone_saturation", test_pinned_tombstone_saturation);
-    run_test_case("test_pinned_reports_status", test_pinned_reports_status);
-    run_test_case("test_rehash_to_nothing", test_rehash_to_nothing);
-    run_test_case("test_unrepresentable_capacity", test_unrepresentable_capacity);
     run_test_case("test_move_into_too_few_slots", test_move_into_too_few_slots);
     run_test_case("test_serial_kit", test_serial_kit);
     run_test_case("test_haswell_kit", test_haswell_kit);
@@ -493,12 +291,7 @@ int main(int argc, char **argv) {
     run_test_case("test_unordered_visit_wraparound", test_unordered_visit_wraparound);
     run_test_case("test_unordered_visit_full_table", test_unordered_visit_full_table);
 
-    run_test_case("test_unordered_concurrency_emplace_and_find", test_unordered_concurrency_emplace_and_find);
-    run_test_case("test_unordered_concurrency_update_and_erase", test_unordered_concurrency_update_and_erase);
-
     run_test_case("test_hash_lookup_cost_is_bounded", test_hash_lookup_cost_is_bounded);
-
-    run_test_case("test_batch_is_all_or_nothing", test_batch_is_all_or_nothing);
 
     return finish_test_run();
 }
