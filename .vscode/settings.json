@@ -88,7 +88,9 @@
     "VRAM"
   ],
   "files.associations": {
+    "*.cmake.in": "cmake",
     "*.cu": "cuda-cpp",
+    "*.star": "python",
     "*.tcc": "cpp",
     "__bit_reference": "cpp",
     "__config": "cpp",
